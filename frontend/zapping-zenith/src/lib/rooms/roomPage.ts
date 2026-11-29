@@ -27,6 +27,7 @@ import { initStream, type HostVideoState } from "../stream/streamPage";
 import type { RosterEntry, StreamRole } from "../stream/types";
 import { initChat } from "../stream/chat";
 import { initRoomNotes } from "./roomNotes";
+import { initRoomProgram } from "./roomProgram";
 
 /* ------------------------------------------------------------ small helpers */
 
@@ -171,7 +172,14 @@ export function initRoomPage() {
   function enterRoom(user: User, room: Room) {
     const media = new LocalMedia();
     const myName = displayNameOf(user);
-    const enteredAt = Date.now();
+    // "In this room for" survives a reload; pressing Leave starts it again.
+    const enteredKey = `rovingr:room-entered:${user.id}:${roomId}`;
+    let enteredAt = Date.now();
+    try {
+      const saved = Number(sessionStorage.getItem(enteredKey));
+      if (saved > 0 && saved <= enteredAt) enteredAt = saved;
+      else sessionStorage.setItem(enteredKey, String(enteredAt));
+    } catch { /* storage blocked: count from now */ }
     let role: StreamRole | "pending" = "pending";
     let roster: RosterEntry[] = [];
     let myConnId = "";
@@ -233,11 +241,24 @@ export function initRoomPage() {
     const connBadge = $("[data-rm-conn]");
     const connNote = $("[data-rm-conn-note]");
 
+    // Chat and Ask AI use a normal one-line input (Enter sends).
+    function oneLine(selector: string) {
+      const old = root.querySelector<HTMLTextAreaElement>(selector);
+      if (!old || old.tagName !== "TEXTAREA") return;
+      const input = el("input");
+      for (const a of Array.from(old.attributes)) if (a.name !== "rows" && a.name !== "cols") input.setAttribute(a.name, a.value);
+      input.type = "text";
+      input.autocomplete = "off";
+      old.replaceWith(input);
+    }
+    oneLine("[data-rm-chat-input]");
+    oneLine("[data-rm-ai-form] textarea");
+
     root.querySelectorAll("[data-rm-initials]").forEach((n) => (n.textContent = initialsOf(myName)));
 
     /* ---- clock and time in room ---- */
     const tzName = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" }).formatToParts(new Date()).find((p) => p.type === "timeZoneName")?.value ?? "";
-    const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
+    const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
     const dateFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", day: "numeric", month: "long" });
     function tick() {
       const now = new Date();
@@ -301,12 +322,23 @@ export function initRoomPage() {
       const e = roster.find((r) => r.userId === userId);
       return e?.role === "host" ? "Host" : "Member";
     };
+    // Green dot = online. Everyone in the roster is connected; if MY socket is down I can't know.
+    function withPresence(avatar: HTMLElement) {
+      const wrap = el("span", "rm-presence");
+      const online = wsStatus === "open";
+      const dot = el("span", "rm-presence__dot");
+      dot.dataset.online = String(online);
+      dot.title = online ? "Online" : "Connection lost";
+      dot.append(el("span", "sr-only", dot.title));
+      wrap.append(avatar, dot);
+      return wrap;
+    }
     function renderPeople() {
       peopleList.replaceChildren();
       const list = [...roster].sort((a, b) => (a.connectionId === myConnId ? -1 : b.connectionId === myConnId ? 1 : a.role === "host" ? -1 : b.role === "host" ? 1 : 0));
       if (!list.length) {
         const li = el("li", "rm-person");
-        li.append(el("span", "gx-avatar", initialsOf(myName)), el("span", "rm-person__body", `${myName} (you)`));
+        li.append(withPresence(el("span", "gx-avatar", initialsOf(myName))), el("span", "rm-person__body", `${myName} (you)`));
         peopleList.append(li);
       }
       for (const p of list) {
@@ -328,7 +360,7 @@ export function initRoomPage() {
             : `Mic ${micOn ? (s.microphone.muted ? "muted" : "on") : "off"}`;
         }
         body.append(name, status);
-        li.append(av, body);
+        li.append(withPresence(av), body);
         peopleList.append(li);
       }
       countEl.textContent = String(Math.max(1, roster.length));
@@ -342,12 +374,28 @@ export function initRoomPage() {
       connBadge.textContent = ui.label;
       connBadge.title = detail ?? "";
       connNote.hidden = s !== "unauthorized";
+      renderLive();
+      renderPeople();
       if (ui.announce) announce(`Connection: ${ui.label.replace("…", "")}`);
       if (s === "reconnecting" || s === "unauthorized") {
         joiningTitle.textContent = s === "unauthorized" ? "Your session has ended" : "Reconnecting…";
       }
       renderStatus();
     };
+    // A status line above the chat, so it is clear that messages arrive live.
+    const chatPane = root.querySelector<HTMLElement>('[data-rm-pane="chat"]');
+    const liveLine = el("p", "rm-live");
+    const liveDot = el("span", "rm-live__dot"); liveDot.setAttribute("aria-hidden", "true");
+    const liveText = el("span");
+    liveLine.append(liveDot, liveText);
+    chatPane?.prepend(liveLine);
+    function renderLive() {
+      const state = wsStatus === "open" ? "online" : wsStatus === "connecting" || wsStatus === "reconnecting" ? "waiting" : "offline";
+      liveLine.dataset.state = state;
+      liveText.textContent = state === "online" ? "Online · live chat" : state === "waiting" ? "Connecting…" : "Offline";
+    }
+    renderLive();
+
     const realtime = new RealtimeClient();
     const offStatus = realtime.onStatus(setConnectionStatus);
     realtime.start();
@@ -370,6 +418,27 @@ export function initRoomPage() {
     const chat = initChat(realtime, roomId, user.id, chatLog, $<HTMLFormElement>("[data-rm-chat-form]"), $<HTMLTextAreaElement>("[data-rm-chat-input]"), labelOf);
     const notes = initRoomNotes(root, { groupId, roomName: room.name });
 
+    const program = initRoomProgram(enterBox, enterBox.querySelector(":scope > [data-rm-layout]"), { groupId, roomId, announce });
+
+    // Unread count on the Chat tab while another tab (or no panel) is showing.
+    const chatTab = root.querySelector<HTMLElement>('[data-rm-tab="chat"]');
+    const unread = el("span", "rm-unread"); unread.hidden = true;
+    chatTab?.append(unread);
+    let seen = 0, historyLoaded = false;
+    const updateUnread = () => {
+      const total = chatLog.querySelectorAll(".rm-chat__msg").length;
+      const visible = chatLog.offsetParent !== null;
+      if (visible || !historyLoaded) seen = total;
+      const n = Math.max(0, total - seen);
+      unread.hidden = n === 0;
+      unread.textContent = n > 9 ? "9+" : String(n);
+      unread.setAttribute("aria-label", `${n} unread`);
+    };
+    const chatObserver = new MutationObserver(updateUnread);
+    chatObserver.observe(chatLog, { childList: true, subtree: true });
+    window.setTimeout(() => { historyLoaded = true; }, 3000); // don't count the backlog
+    chatTab?.addEventListener("click", () => window.setTimeout(updateUnread));
+
     // The Ask AI form is inert on purpose.
     root.querySelector("[data-rm-ai-form]")?.addEventListener("submit", (e) => e.preventDefault());
 
@@ -378,6 +447,8 @@ export function initRoomPage() {
       if (torn) return;
       torn = true;
       window.clearInterval(clockTimer);
+      program.destroy();
+      chatObserver.disconnect();
       notes.flush();
       chat.destroy();
       stream.leave();
@@ -573,7 +644,10 @@ export function initRoomPage() {
     }, 8000);
 
     /* ---- letting go of the camera: leave, page hide, navigation ---- */
-    $("[data-rm-leave]").addEventListener("click", () => { media.stopAll(); teardown(); }); // the link then navigates
+    $("[data-rm-leave]").addEventListener("click", () => {
+      try { sessionStorage.removeItem(enteredKey); } catch { /* ignore */ }
+      media.stopAll(); teardown();
+    }); // the link then navigates
     window.addEventListener("pagehide", (e) => {
       media.stopAll(); // covers navigation, reload, tab close and back/forward cache
       teardown();

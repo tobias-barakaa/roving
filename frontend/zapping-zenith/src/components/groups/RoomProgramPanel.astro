@@ -1,0 +1,135 @@
+---
+interface Props { groupId: string; roomId: string; }
+const { groupId, roomId } = Astro.props;
+---
+<section
+  class="rm-program"
+  data-rm-program
+  data-group-id={groupId}
+  data-room-id={roomId}
+  data-host-only
+  aria-live="polite"
+>
+  <div class="rm-session__clock">
+    <div class="rm-clock" data-program-clock>--:--</div>
+    <div class="rm-session__date">
+      <span data-program-phase>Focus</span>
+      <span class="rm-session__tz" data-program-round>Round 0 / 0</span>
+    </div>
+  </div>
+
+  <dl class="rm-session__stats">
+    <div><dt>Focus</dt><dd data-program-focus>–</dd></div>
+    <div><dt>Break</dt><dd data-program-break>–</dd></div>
+    <div><dt>Rounds</dt><dd data-program-total>–</dd></div>
+  </dl>
+
+  <p class="rm-pill" data-program-pill data-state="idle">
+    <span class="rm-pill__dot"></span><span data-program-status>No program</span>
+  </p>
+
+  <div class="rm-cover__actions" data-program-actions>
+    <button class="btn btn--primary btn--sm" data-program-start hidden>Start program</button>
+    <button class="btn btn--ghost btn--sm" data-program-advance hidden>Advance phase</button>
+    <button class="btn btn--ghost btn--sm" data-program-cancel hidden>Cancel</button>
+    <button class="btn btn--ghost btn--sm" data-program-reset hidden>Run again</button>
+  </div>
+</section>
+
+<script>
+  import { programsApi, type RoomProgram } from "../../lib/api/room";
+
+  function fmt(sec: number) {
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return `${m}:${String(s).padStart(2, "0")}`;
+  }
+
+  document.querySelectorAll<HTMLElement>("[data-rm-program]").forEach((root) => {
+    const groupId = root.dataset.groupId!;
+    const roomId = root.dataset.roomId!;
+    const $ = <T extends HTMLElement>(sel: string) => root.querySelector<T>(sel)!;
+
+    let state: RoomProgram | null = null;
+    let tick: number | undefined;
+
+    const render = () => {
+      const statusEl = $("[data-program-status]");
+      const pill = $("[data-program-pill]");
+      const clockEl = $("[data-program-clock]");
+      const phaseEl = $("[data-program-phase]");
+      const roundEl = $("[data-program-round]");
+      const focusEl = $("[data-program-focus]");
+      const breakEl = $("[data-program-break]");
+      const totalEl = $("[data-program-total]");
+      const startBtn = $("[data-program-start]");
+      const advBtn = $("[data-program-advance]");
+      const cancelBtn = $("[data-program-cancel]");
+      const resetBtn = $("[data-program-reset]");
+
+      if (!state) {
+        statusEl.textContent = "No program";
+        pill.dataset.state = "idle";
+        clockEl.textContent = "--:--";
+        phaseEl.textContent = "Focus";
+        roundEl.textContent = "Round 0 / 0";
+        startBtn.hidden = advBtn.hidden = cancelBtn.hidden = true;
+        resetBtn.hidden = true;
+        return;
+      }
+
+      focusEl.textContent = fmt(state.focusSeconds);
+      breakEl.textContent = state.breakSeconds ? fmt(state.breakSeconds) : "—";
+      totalEl.textContent = String(state.totalRounds);
+      roundEl.textContent = `Round ${state.currentRound} / ${state.totalRounds}`;
+      phaseEl.textContent = state.currentPhase === "focus" ? "Focus" : "Break";
+      statusEl.textContent = state.status;
+      pill.dataset.state =
+        state.status === "running" ? "live"
+        : state.status === "completed" ? "warn"
+        : state.status === "cancelled" ? "bad"
+        : "";
+
+      startBtn.hidden = state.status !== "draft";
+      advBtn.hidden = state.status !== "running";
+      cancelBtn.hidden = state.status !== "running" && state.status !== "draft";
+      resetBtn.hidden = state.status !== "completed" && state.status !== "cancelled";
+
+      if (state.status !== "running" || !state.phaseEndsAt) {
+        clockEl.textContent = state.status === "completed" ? "Done" : "--:--";
+        return;
+      }
+
+      const updateClock = () => {
+        const remaining = Math.max(0, Math.round((new Date(state!.phaseEndsAt!).getTime() - Date.now()) / 1000));
+        clockEl.textContent = fmt(remaining);
+        if (remaining === 0) {
+          // Host triggers the advance; server sweeper catches stragglers.
+          advBtn.click();
+        }
+      };
+      updateClock();
+      if (tick) window.clearInterval(tick);
+      tick = window.setInterval(updateClock, 1000);
+    };
+
+    const load = async () => {
+      try { state = await programsApi.get(groupId, roomId); }
+      catch { state = null; }
+      render();
+    };
+
+    const bind = (sel: string, fn: () => Promise<RoomProgram>) =>
+      $(sel).addEventListener("click", async () => {
+        try { state = await fn(); render(); }
+        catch (e) { console.warn(e); }
+      });
+
+    bind("[data-program-start]", () => programsApi.start(groupId, roomId));
+    bind("[data-program-advance]", () => programsApi.advance(groupId, roomId));
+    bind("[data-program-cancel]", () => programsApi.cancel(groupId, roomId));
+    bind("[data-program-reset]", () => programsApi.reset(groupId, roomId));
+
+    load();
+  });
+</script>

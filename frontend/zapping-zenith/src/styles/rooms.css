@@ -1,5 +1,5 @@
 /* frontend: src/styles/rooms.css  (replaces the old rooms.css)
-   The live room: header, session strip, stage, controls, side panel.
+   The live room: header, session strip, stage, controls, side panel, program strip.
    Uses the tokens in global.css (--surface, --line, --accent …) so light and dark both work.
    The video stage is dark in both themes on purpose: that is what a screen looks like. */
 
@@ -49,6 +49,47 @@
 .rm-pill[data-state="bad"] { color: var(--danger); border-color: var(--danger); }
 .rm-pill[data-state="bad"] .rm-pill__dot { background: var(--danger); }
 @keyframes rm-pulse { 50% { opacity: 0.35; } }
+
+/* ---------- study program ---------- */
+.rm-program {
+  display: grid; gap: 0.6rem; padding: 1rem 1.2rem; background: var(--surface); border: 1px solid var(--line);
+  border-left: 5px solid var(--accent); border-radius: var(--radius);
+}
+.rm-program[hidden] { display: none; }
+.rm-program[data-phase="break"] { border-left-color: var(--secondary); }
+.rm-program[data-status="completed"] { border-left-color: var(--ok); }
+.rm-program[data-status="cancelled"] { border-left-color: var(--danger); }
+.rm-program__body { display: flex; flex-wrap: wrap; align-items: center; gap: 0.8rem 2rem; }
+.rm-program__phase { margin: 0; font-family: var(--font-display); font-size: 1.3rem; color: var(--heading); }
+.rm-program__hint { margin: 0; font-size: 0.9rem; color: var(--text-2); }
+.rm-program__time { font-size: 3rem; }
+.rm-program[data-status="paused"] .rm-program__time { color: var(--text-3); }
+.rm-program__rounds { list-style: none; display: flex; flex-wrap: wrap; gap: 0.3rem; margin: 0; padding: 0; }
+.rm-program__rounds li { width: 0.7rem; height: 0.7rem; border-radius: 50%; border: 2px solid var(--accent); }
+.rm-program__rounds li[data-state="done"] { background: var(--accent); }
+.rm-program__rounds li[data-state="now"] { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
+.rm-program__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-left: auto; }
+.rm-program__progress { flex-basis: 100%; height: 0.4rem; background: var(--surface-3); border-radius: 999px; overflow: hidden; }
+.rm-program__progress > span { display: block; height: 100%; width: 100%; background: var(--accent); transform: scaleX(0); transform-origin: left; transition: transform 250ms linear; }
+.rm-program[data-phase="break"] .rm-program__progress > span { background: var(--secondary); }
+.rm-program__setup { display: grid; gap: 0.75rem; width: 100%; }
+.rm-program__choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(7.5rem, 1fr)); gap: 0.45rem; border: 0; padding: 0; margin: 0; min-width: 0; }
+.rm-program__choice { position: relative; cursor: pointer; }
+.rm-program__choice input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+.rm-program__choice > span { display: grid; height: 100%; padding: 0.55rem 0.75rem; border: 1px solid var(--line-strong); border-radius: var(--radius); background: var(--surface); }
+.rm-program__choice small { color: var(--text-3); }
+.rm-program__choice input:checked + span { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.rm-program__choice input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 2px; }
+.rm-program__fields { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.rm-program__field { display: grid; gap: 0.25rem; font-size: 0.85rem; color: var(--text-2); }
+.rm-program__field .input { width: 9rem; }
+.rm-program__foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.75rem; }
+.rm-program__message { margin: 0; padding: 0.45rem 0.75rem; background: var(--surface-2); border-radius: var(--radius); font-size: 0.92rem; }
+
+.rm-dialog { width: min(23rem, calc(100vw - 2rem)); padding: 1.4rem; text-align: center; color: var(--text); background: var(--surface); border: 1px solid var(--line-strong); border-top: 5px solid var(--accent); border-radius: var(--radius); }
+.rm-dialog::backdrop { background: rgba(10, 20, 28, 0.5); }
+.rm-dialog p { margin: 0.5rem 0 1.1rem; color: var(--text-2); }
+.rm-dialog__actions { display: flex; justify-content: center; gap: 0.5rem; }
 
 /* ---- layout ---- */
 .rm__layout { display: grid; gap: 1rem; grid-template-columns: minmax(0, 1fr); align-items: start; }
@@ -154,18 +195,91 @@
 .rm-chip { padding: 0.35rem 0.75rem; border-radius: 999px; border: 1px solid var(--line-strong); background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 0.85rem; }
 .rm-chip:disabled { opacity: 0.6; cursor: not-allowed; }
 
-.rm-blocked { background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--hi); border-radius: var(--radius); padding: 1.4rem; display: grid; gap: 0.6rem; justify-items: start; }
-.rm-blocked h2 { margin: 0; font-family: var(--font-display); color: var(--heading); }
-.rm-blocked p { margin: 0; color: var(--text-2); max-width: 60ch; }
-.rm-state-actions { margin-top: 0.75rem; }
-
-@media (max-width: 40rem) {
-  .rm-session { gap: 0.7rem 1.2rem; }
-  .rm-pill { margin-left: 0; }
-  .rm-ctl { min-width: 3.6rem; padding: 0.4rem 0.5rem; }
-  .rm-bar { border-radius: 18px; }
+.rm-blocked {
+  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--hi);
+  border-radius: var(--radius); padding: 0.9rem 1.1rem;
 }
+.rm-blocked h2 { margin: 0 0 0.3rem; font-size: 1.05rem; color: var(--heading); }
+.rm-blocked p { margin: 0 0 0.6rem; color: var(--text-2); font-size: 0.92rem; }
+.rm-blocked__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* ---- utility ---- */
+.sr-only {
+  position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+}
+[hidden] { display: none !important; }
+
+/* ---- reduced motion ---- */
 @media (prefers-reduced-motion: reduce) {
-  .rm-pill__dot, .rm-avatar--pulse { animation: none; }
-  .rm-meter > span { transition: none; }
+  .rm-pill[data-state="live"] .rm-pill__dot,
+  .rm-avatar--pulse { animation: none; }
+  .rm-meter > span,
+  .rm-program__progress > span { transition: none; }
+}
+/* ==================== book theme: same language as the dashboard and group pages ==================== */
+.app__main:has(.rm) { max-width: 90rem; }
+
+/* chapter heading: serif title over a light-blue rule */
+.rm-head { border-bottom: 2px solid var(--rule-accent); }
+.rm-head h1 { font-size: clamp(1.9rem, 1.4rem + 2vw, 2.7rem); }
+
+/* white pages with a spine and stacked edges */
+.rm-session, .rm-program, .rm-side {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 3px 8px 8px 3px;
+  box-shadow: 3px 3px 0 -1px var(--surface), 4px 4px 0 -1px var(--line-strong);
+}
+.rm-session { border-left: 6px solid var(--accent); padding-block: 0.65rem; }
+.rm-program { position: relative; border-left: 6px solid var(--accent); padding-right: 2.6rem; }
+.rm-program[data-phase="break"] { border-left-color: var(--secondary); }
+/* ribbon bookmark, as on the current page in the sidebar */
+.rm-program::after {
+  content: ""; position: absolute; top: 0; right: 0.9rem; width: 0.9rem; height: 2.1rem;
+  background: var(--secondary); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+}
+.rm-program__phase { font-size: 1.55rem; }
+
+/* ---- side panel ---- */
+.rm-side { display: flex; flex-direction: column; height: 34rem; min-height: 0; max-height: calc(100vh - 5.5rem); overflow: hidden; }
+.rm-side[hidden] { display: none; }
+@media (min-width: 62rem) {
+  .rm__layout { grid-template-columns: minmax(0, 1fr) 24rem; }
+  .rm-side { position: sticky; top: 4.5rem; }
+}
+.rm-side__head { flex: none; padding: 0 0.5rem; gap: 0.3rem; border-bottom: 2px solid var(--rule-accent); }
+.rm-tabs { flex: 1; min-width: 0; }
+.rm-tab { display: inline-flex; align-items: center; gap: 0.35rem; padding: 0.8rem 0.65rem 0.65rem; font-family: var(--font-display); font-size: 1.05rem; border-bottom: 3px solid transparent; }
+.rm-tab[aria-selected="true"] { color: var(--accent); border-bottom-color: var(--secondary); font-weight: 400; }
+.rm-unread { min-width: 1.2rem; padding: 0 0.3rem; border-radius: 999px; background: var(--danger); color: #fff; font: 700 0.72rem/1.2rem var(--font-body); }
+.rm-pane { flex: 1 1 0; min-height: 0; overflow: auto; }
+
+/* people, like the group's member list */
+.rm-people { gap: 0; }
+.rm-person { background: transparent; border-radius: 0; padding: 0.65rem 0; border-bottom: 1px solid var(--line); }
+.rm-presence { position: relative; flex: none; display: inline-flex; }
+.rm-presence__dot { position: absolute; right: -2px; bottom: -2px; width: 0.75rem; height: 0.75rem; border-radius: 50%; border: 2px solid var(--surface); background: var(--text-3); }
+.rm-presence__dot[data-online="true"] { background: #2fae4e; }
+
+/* chat: messages scroll, the input stays at the bottom of the panel */
+.rm-pane[data-rm-pane="chat"] { display: flex; flex-direction: column; gap: 0.6rem; overflow: hidden; }
+.rm-pane[data-rm-pane="chat"][hidden] { display: none; }
+.rm-pane[data-rm-pane="chat"] > * { flex: none; }
+.rm-pane[data-rm-pane="chat"] .rm-chat__log { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; }
+.rm-live { margin: 0; display: flex; align-items: center; gap: 0.45rem; font-size: 0.82rem; font-weight: 600; color: var(--text-2); }
+.rm-live__dot { width: 0.6rem; height: 0.6rem; border-radius: 50%; background: var(--danger); }
+.rm-live[data-state="online"] .rm-live__dot { background: #2fae4e; }
+.rm-live[data-state="waiting"] .rm-live__dot { background: var(--hi); }
+.rm-chat__form { display: flex; align-items: center; gap: 0.5rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+input.rm-chat__input, [data-rm-ai-form] input[type="text"] {
+  flex: 1; width: 100%; min-width: 0; min-height: 2.6rem; padding: 0.5rem 0.8rem; font: inherit; color: var(--text);
+  background: var(--surface); border: 1px solid var(--line-strong); border-radius: var(--radius);
+}
+input.rm-chat__input:focus, [data-rm-ai-form] input[type="text"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 25%, transparent); }
+
+/* notes: ruled paper */
+.rm-notes__text {
+  width: 100%; min-height: 16rem; padding: 0 0.9rem; font: 1rem/1.8rem var(--font-body); color: var(--text);
+  border: 1px solid var(--line-strong); border-radius: var(--radius);
+  background: repeating-linear-gradient(var(--surface) 0 calc(1.8rem - 1px), var(--line) calc(1.8rem - 1px) 1.8rem);
+  background-attachment: local;
 }

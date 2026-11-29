@@ -1,0 +1,78 @@
+/* frontend/src/styles/room-book.css
+   The live room, dressed like the rest of Rovingr: serif headings with a pale-blue rule, "pages" with a
+   spine on the left edge, a green ribbon bookmark on whatever is active. Only your tokens (global.css),
+   so light and dark both follow. Import it AFTER rooms.css. */
+
+/* ---- one "page" look for every card in the room ---- */
+.rm-head, .rm-session, .rm-program, .rm-panel, .rm-side, .rm-blocked {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 6px solid var(--accent);
+  border-radius: 3px 8px 8px 3px;
+  box-shadow: 0 10px 22px -18px rgba(7, 40, 60, 0.55);
+}
+
+/* title page */
+.rm-head { padding: 1.1rem 1.4rem 1.2rem 1.5rem; border-bottom-width: 1px; }
+.rm-head h1 { padding-bottom: 0.45rem; border-bottom: 2px solid var(--rule-accent); }
+.rm-head__desc { font-style: normal; }
+
+/* session strip + study program: clock in the display serif, small labels beneath */
+.rm-session, .rm-program { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 2rem; padding: 0.9rem 1.2rem 0.9rem 1.4rem; position: relative; }
+.rm-clock { font-family: var(--font-display); color: var(--heading); }
+.rm-session__stats dt { color: var(--text-3); }
+.rm-session__stats dd { font-family: var(--font-display); font-weight: 400; font-size: 1.3rem; color: var(--heading); }
+
+/* green ribbon hangs from the program card while it is running */
+.rm-program:has([data-program-pill][data-state="live"])::after {
+  content: ""; position: absolute; top: -1px; right: 1.1rem; width: 0.9rem; height: 2rem;
+  background: var(--secondary); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+}
+.rm-program .rm-cover__actions { margin: 0 0 0 auto; display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* the stage looks like a book cover: dark, with page edges on the right */
+.rm-tile {
+  border-radius: 3px 8px 8px 3px; border: 1px solid #1f2a2e;
+  box-shadow: 3px 0 0 -1px var(--surface), 4px 0 0 -1px var(--line-strong), 6px 0 0 -2px var(--surface), 7px 0 0 -2px var(--line-strong), 0 12px 18px -14px rgba(0, 0, 0, 0.6);
+}
+.rm-cover__title { font-family: var(--font-display); font-weight: 400; }
+.rm-avatar { font-family: var(--font-display); }
+
+/* ---- side panel: a wider book with ribbon tabs ---- */
+@media (min-width: 62rem) {
+  .rm__layout { grid-template-columns: minmax(0, 1fr) 26rem; }
+  .rm__layout.is-side-hidden { grid-template-columns: minmax(0, 1fr); }
+}
+.rm-side {
+  height: min(42rem, calc(100vh - 7rem)); min-height: 26rem; max-height: none;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.rm-side__head { background: var(--surface-2); border-bottom: 2px solid var(--rule-accent); }
+.rm-tab { position: relative; font-family: var(--font-display); font-size: 1.05rem; color: var(--text-2); }
+.rm-tab[aria-selected="true"] { color: var(--accent); font-weight: 400; border-bottom-color: var(--secondary); }
+.rm-tab[aria-selected="true"]::after {
+  content: ""; position: absolute; top: 0; right: 0.15rem; width: 0.5rem; height: 1rem;
+  background: var(--secondary); clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 74%, 0 100%);
+}
+.rm-pane { min-height: 0; }
+
+/* ---- chat: the log scrolls, the box stays put at the bottom ---- */
+.rm-pane[data-rm-pane="chat"] { display: flex; flex-direction: column; gap: 0.6rem; overflow: hidden; padding: 0.8rem; }
+.rm-chat__log { flex: 1 1 auto; min-height: 0; max-height: none; overflow-y: auto; align-content: start; }
+.rm-chat__form { flex: none; display: flex; gap: 0.5rem; align-items: center; margin: 0; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.rm-chat__fieldset { display: flex; flex: 1; gap: 0.5rem; align-items: center; margin: 0; padding: 0; border: 0; min-width: 0; }
+.rm-chat__input { flex: 1; min-width: 0; height: 2.6rem; min-height: 0; resize: none; overflow: hidden; }
+.rm-chat__msg { border-left: 3px solid var(--line-strong); border-radius: 2px 8px 8px 2px; background: var(--surface-2); }
+.rm-chat__msg--me { border-left-color: var(--secondary); background: color-mix(in srgb, var(--secondary) 10%, var(--surface)); }
+
+/* people */
+.rm-person { border-left: 3px solid var(--rule-accent); border-radius: 2px 8px 8px 2px; }
+.rm-person__name { font-family: var(--font-display); font-weight: 400; font-size: 1.05rem; color: var(--heading); }
+
+/* control bar */
+.rm-bar { border-color: var(--line-strong); }
+.rm-ctl__label { font-weight: 600; }
+
+@media (max-width: 40rem) {
+  .rm-program .rm-cover__actions { margin-left: 0; }
+}

@@ -59,7 +59,21 @@ export const endpoints = {
     create: (gid: string) => `/groups/${encodeURIComponent(gid)}/rooms`, // CONFIRMED  POST
     detail: (gid: string, rid: string) =>
       `/groups/${encodeURIComponent(gid)}/rooms/${encodeURIComponent(rid)}`, // CONFIRMED  GET (adds canEnter, myRoomRole)
+      program: {
+        get: (gid: string, rid: string) =>
+          `/groups/${encodeURIComponent(gid)}/rooms/${encodeURIComponent(rid)}/program`,
+        start: (gid: string, rid: string) =>
+          `/groups/${encodeURIComponent(gid)}/rooms/${encodeURIComponent(rid)}/program/start`,
+        advance: (gid: string, rid: string) =>
+          `/groups/${encodeURIComponent(gid)}/rooms/${encodeURIComponent(rid)}/program/advance`,
+        cancel: (gid: string, rid: string) =>
+          `/groups/${encodeURIComponent(gid)}/rooms/${encodeURIComponent(rid)}/program/cancel`,
+        reset: (gid: string, rid: string) =>
+          `/groups/${encodeURIComponent(gid)}/rooms/${encodeURIComponent(rid)}/program/reset`,
+      },
   },
+
+
 
   // CONFIRMED against internal/notes/handler.go
   notes: {
@@ -77,6 +91,12 @@ export const endpoints = {
       `/groups/${encodeURIComponent(gid)}/chess/games/${encodeURIComponent(id)}/${a}`, // POST join|cancel|move|timeout|resign|draw/offer|draw/accept|draw/decline
   },
 } as const;
+
+
+
+
+
+
 // /**
 //  * Every backend path the frontend calls lives here, so a wrong guess is a
 //  * one-line fix.

@@ -191,6 +191,12 @@ func main() {
 	realtime.Routes(api, rtHub, requireAuth, auth.UserID, auth.CookieName, cfg.FrontendOrigin)
 	chessHandler.Routes(api)
 
+	for _, route := range router.Routes() {
+    if route.Method == "GET" {
+        log.Printf("REGISTERED GET: %s", route.Path)
+    }
+	}
+
 	addr := os.Getenv("API_ADDR")
 	if addr == "" {
 		addr = "127.0.0.1:8080"

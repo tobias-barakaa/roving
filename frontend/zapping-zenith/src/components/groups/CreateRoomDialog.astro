@@ -19,10 +19,32 @@ const { id } = Astro.props;
     </div>
 
     <fieldset class="field" style="border:0;padding:0;margin:0">
-      <legend class="label" style="padding:0;margin-bottom:0.35rem">Who can enter</legend>
-      <div class="radios">
-        <label class="radio"><input type="radio" name="access" value="group" checked /><div><strong>Open to the group</strong><span>Every member of this group can enter.</span></div></label>
-        <label class="radio"><input type="radio" name="access" value="restricted" /><div><strong>Restricted</strong><span>Only people a room host has given access to.</span></div></label>
+      <legend class="label" style="padding:0;margin-bottom:0.35rem">Study program <span style="font-weight:400;color:var(--text-3)">(optional)</span></legend>
+      <label class="check">
+        <input type="checkbox" id="cr-program-enable" name="programEnabled" />
+        <span>This room runs timed focus and break rounds</span>
+      </label>
+      <div data-program-fields hidden style="display:grid;gap:.6rem;margin-top:.6rem">
+        <div class="field">
+          <label for="cr-preset">Length</label>
+          <select class="select" id="cr-preset" name="preset">
+            <option value="25,5,5">25 min focus, 5 min break</option>
+            <option value="30,5,5">30 min focus, 5 min break</option>
+            <option value="50,10,5" selected>50 min focus, 10 min break</option>
+            <option value="70,10,4">70 min focus, 10 min break</option>
+            <option value="120,15,2">2 hours focus, 15 min break</option>
+            <option value="custom">Custom</option>
+          </select>
+        </div>
+        <div data-custom-fields hidden style="display:grid;grid-template-columns:1fr 1fr;gap:.6rem">
+          <div class="field"><label for="cr-focus">Focus (minutes)</label><input class="input" id="cr-focus" name="focusMinutes" type="number" min="1" max="240" step="1" value="50" /></div>
+          <div class="field"><label for="cr-break">Break (minutes)</label><input class="input" id="cr-break" name="breakMinutes" type="number" min="0" max="60" step="1" value="10" /></div>
+        </div>
+        <div class="field">
+          <label for="cr-rounds">Focus rounds</label>
+          <input class="input" id="cr-rounds" name="totalRounds" type="number" min="1" max="20" step="1" value="5" />
+        </div>
+        <p class="field__error" data-error-for="program" hidden></p>
       </div>
     </fieldset>
 
@@ -45,6 +67,8 @@ const { id } = Astro.props;
   </form>
 </dialog>
 
+
+
 <script>
   import { roomsApi, type RoomAccess } from "../../lib/api/room";
   import { ApiError, describeError } from "../../lib/api/client";
@@ -61,9 +85,30 @@ const { id } = Astro.props;
   const fieldErr = (n: string) => form.querySelector<HTMLElement>(`[data-error-for=${n}]`)!;
   let opener: HTMLElement | null = null;
 
+  
+  const programToggle = form.querySelector<HTMLInputElement>("#cr-program-enable")!;
+  const programFields = form.querySelector<HTMLElement>("[data-program-fields]")!;
+  const customFields = form.querySelector<HTMLElement>("[data-custom-fields]")!;
+  const preset = form.querySelector<HTMLSelectElement>("#cr-preset")!;
+  const field = (n: string) => form.querySelector<HTMLInputElement>(`[name=${n}]`)!;
+  const syncProgram = () => {
+    programFields.hidden = !programToggle.checked;
+    customFields.hidden = preset.value !== "custom";
+  };
+  programToggle.addEventListener("change", syncProgram);
+  preset.addEventListener("change", () => {
+    if (preset.value !== "custom") {
+      const [focus, brk, rounds] = preset.value.split(",");
+      field("focusMinutes").value = focus;
+      field("breakMinutes").value = brk;
+      field("totalRounds").value = rounds;
+    }
+    syncProgram();
+  });
+
   const clear = () => {
     errBox.hidden = okBox.hidden = enterLink.hidden = true;
-    ["name", "description", "capacity"].forEach((n) => (fieldErr(n).hidden = true));
+    ["name", "description", "capacity", "program"].forEach((n) => (fieldErr(n).hidden = true));
     submit.hidden = false;
     closeBtn.textContent = "Cancel";
   };
@@ -72,7 +117,7 @@ const { id } = Astro.props;
   document.addEventListener("click", (e) => {
     const t = (e.target as HTMLElement).closest<HTMLElement>("[data-open-create-room]");
     if (!t) return;
-    opener = t; form.reset(); clear(); dialog.showModal();
+    opener = t; form.reset(); syncProgram(); clear(); dialog.showModal();
     form.querySelector<HTMLInputElement>("[name=name]")!.focus();
   });
   closeBtn.addEventListener("click", () => dialog.close());
@@ -94,11 +139,28 @@ const { id } = Astro.props;
       capacity = Number(capRaw);
       if (!Number.isInteger(capacity) || capacity < 1 || capacity > 1000) { fail("capacity", "Capacity must be a whole number from 1 to 1000."); bad = true; }
     }
+    let program: { totalRounds: number; focusSeconds: number; breakSeconds: number } | undefined;
+    if (programToggle.checked) {
+      const totalRounds = Number(String(d.get("totalRounds") ?? "").trim());
+      const focusSeconds = Number(d.get("focusMinutes")) * 60;
+      const breakSeconds = Number(d.get("breakMinutes")) * 60;
+      if (!Number.isInteger(totalRounds) || totalRounds < 1 || totalRounds > 20) {
+        fail("program", "Rounds must be a whole number 1–20."); bad = true;
+      }
+      if (!Number.isInteger(focusSeconds) || focusSeconds < 60 || focusSeconds > 14400) {
+        fail("program", "Focus must be 1 to 240 minutes."); bad = true;
+      }
+      if (!Number.isInteger(breakSeconds) || breakSeconds < 0 || breakSeconds > 3600) {
+        fail("program", "Break must be 0 to 60 minutes."); bad = true;
+      }
+      program = { totalRounds, focusSeconds, breakSeconds };
+    }
     if (bad) return;
+    
 
     submit.disabled = true;
     try {
-      const room = await roomsApi.create(groupId, { name, description, access: (d.get("access") === "restricted" ? "restricted" : "group") as RoomAccess, ...(capacity ? { capacity } : {}) });
+      const room = await roomsApi.create(groupId, { name, description, access: (d.get("access") === "restricted" ? "restricted" : "group") as RoomAccess, ...(capacity ? { capacity } : {}), ...(program ? { program } : {}) });
       window.dispatchEvent(new CustomEvent("rovingr:rooms-changed", { detail: { groupId } }));
       // Success state: the next step is entering the room.
       submit.hidden = true;
@@ -116,106 +178,3 @@ const { id } = Astro.props;
     }
   });
 </script>
-
-
-<!-- ---
-interface Props { id: string; }
-const { id } = Astro.props;
----
-<dialog class="dialog" id="create-room-dialog" data-group-id={id} aria-labelledby="cr-title">
-  <form method="dialog" id="create-room-form" novalidate>
-    <div><span class="eyebrow">New room</span><h2 id="cr-title">Create a study room</h2></div>
-
-    <div class="field">
-      <label for="cr-name">Room name</label>
-      <input class="input" id="cr-name" name="name" type="text" maxlength="100" required autocomplete="off" placeholder="e.g. Quiet reading" />
-      <p class="field__error" data-error-for="name" hidden></p>
-    </div>
-
-    <div class="field">
-      <label for="cr-desc">Description</label>
-      <textarea class="textarea" id="cr-desc" name="description" maxlength="2000" placeholder="What is this room for?"></textarea>
-      <p class="field__error" data-error-for="description" hidden></p>
-    </div>
-
-    <fieldset class="field" style="border:0;padding:0;margin:0">
-      <legend class="label" style="padding:0;margin-bottom:0.35rem">Who can enter</legend>
-      <div class="radios">
-        <label class="radio"><input type="radio" name="access" value="group" checked /><div><strong>Open to the group</strong><span>Every member of this group can enter.</span></div></label>
-        <label class="radio"><input type="radio" name="access" value="restricted" /><div><strong>Restricted</strong><span>Only people a room host has given access to.</span></div></label>
-      </div>
-    </fieldset>
-
-    <div class="field">
-      <label for="cr-cap">Capacity (optional)</label>
-      <input class="input" id="cr-cap" name="capacity" type="number" inputmode="numeric" min="1" max="1000" step="1" placeholder="No limit" />
-      <p class="field__error" data-error-for="capacity" hidden></p>
-    </div>
-
-    <p class="notice notice--error" data-form-error role="alert" hidden></p>
-    <p class="notice notice--ok" data-form-ok role="status" hidden>Room created.</p>
-
-    <div class="dialog__row">
-      <button class="btn btn--ghost" type="button" data-close>Cancel</button>
-      <button class="btn btn--primary" type="submit">Create room</button>
-    </div>
-  </form>
-</dialog>
-
-<script>
-  import { roomsApi, type RoomAccess } from "../../lib/api/room";
-  import { describeError } from "../../lib/api/client";
-
-  const dialog = document.getElementById("create-room-dialog") as HTMLDialogElement;
-  const form = document.getElementById("create-room-form") as HTMLFormElement;
-  const groupId = dialog.dataset.groupId!;
-  const errBox = form.querySelector<HTMLElement>("[data-form-error]")!;
-  const okBox = form.querySelector<HTMLElement>("[data-form-ok]")!;
-  const submit = form.querySelector<HTMLButtonElement>("button[type=submit]")!;
-  const fieldErr = (n: string) => form.querySelector<HTMLElement>(`[data-error-for=${n}]`)!;
-  let opener: HTMLElement | null = null;
-
-  const clear = () => { errBox.hidden = okBox.hidden = true; ["name", "description", "capacity"].forEach((n) => (fieldErr(n).hidden = true)); };
-  const fail = (n: string, msg: string) => { const e = fieldErr(n); e.textContent = msg; e.hidden = false; };
-
-  document.addEventListener("click", (e) => {
-    const t = (e.target as HTMLElement).closest<HTMLElement>("[data-open-create-room]");
-    if (!t) return;
-    opener = t; form.reset(); clear(); dialog.showModal();
-    form.querySelector<HTMLInputElement>("[name=name]")!.focus();
-  });
-  form.querySelector("[data-close]")!.addEventListener("click", () => dialog.close());
-  dialog.addEventListener("close", () => opener?.focus());
-  dialog.addEventListener("click", (e) => { if (e.target === dialog) dialog.close(); });
-
-  form.addEventListener("submit", async (e) => {
-    e.preventDefault(); clear();
-    const d = new FormData(form);
-    const name = String(d.get("name") ?? "").trim();
-    const description = String(d.get("description") ?? "").trim();
-    const capRaw = String(d.get("capacity") ?? "").trim();
-    let bad = false;
-    if (!name) { fail("name", "Give the room a name."); bad = true; }
-    else if (name.length > 100) { fail("name", "Keep the name to 100 characters."); bad = true; }
-    if (description.length > 2000) { fail("description", "Keep the description to 2000 characters."); bad = true; }
-    let capacity: number | undefined;
-    if (capRaw) {
-      capacity = Number(capRaw);
-      if (!Number.isInteger(capacity) || capacity < 1 || capacity > 1000) { fail("capacity", "Capacity must be a whole number from 1 to 1000."); bad = true; }
-    }
-    if (bad) return;
-
-    submit.disabled = true;
-    try {
-      await roomsApi.create(groupId, { name, description, access: (d.get("access") === "restricted" ? "restricted" : "group") as RoomAccess, ...(capacity ? { capacity } : {}) });
-      okBox.hidden = false;
-      window.dispatchEvent(new CustomEvent("rovingr:rooms-changed", { detail: { groupId } }));
-      setTimeout(() => dialog.close(), 800);
-    } catch (err) {
-      errBox.textContent = describeError(err); // e.g. 409 "a room with that name already exists"
-      errBox.hidden = false;
-    } finally {
-      submit.disabled = false;
-    }
-  });
-</script> -->

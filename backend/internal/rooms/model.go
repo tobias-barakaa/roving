@@ -131,6 +131,8 @@ type RoomDetail struct {
 	MyRole    GroupRole    // caller's group role
 	MyRoomRole RoomRole    // caller's room role (0 = none)
 	CanEnter  bool         // resolved result of the two-gate check
+	Program *RoomProgram
+
 }
 
 // ListFilter drives List().
@@ -142,3 +144,5 @@ type ListFilter struct {
 	Limit           int
 	Offset          int
 }
+
+

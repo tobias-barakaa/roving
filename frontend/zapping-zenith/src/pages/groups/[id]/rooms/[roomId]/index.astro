@@ -11,6 +11,7 @@ import SidePanel from "../../../../../components/rooms/SidePanel.astro";
 import ControlBar from "../../../../../components/rooms/ControlBar.astro";
 import { ready, groupPaths } from "../../../../../lib/groups/routes";
 
+
 const { id, roomId } = Astro.params;
 if (!id || !roomId) return Astro.redirect("/dashboard");
 

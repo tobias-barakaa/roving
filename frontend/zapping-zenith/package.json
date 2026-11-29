@@ -12,8 +12,10 @@
     "astro": "astro"
   },
   "dependencies": {
+    "@astrojs/check": "^0.9.12",
     "@astrojs/node": "^11.1.11",
     "astro": "^7.4.0",
-    "chessground": "^9.2.1"
+    "chessground": "^9.2.1",
+    "typescript": "^6.0.3"
   }
 }

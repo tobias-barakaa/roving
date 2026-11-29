@@ -1,7 +1,8 @@
 /* frontend/src/styles/chess.css
    Chess lobby, game and entry card. Uses the tokens from global.css (--surface, --line, --accent …)
    so light and dark both work. Layout responds to the width of its CONTAINER (the side-panel tab
-   or the standalone page), not the window. Imported by lib/chess/*.ts, so no page needs to import it. */
+   or the standalone page), not the window. Imported by lib/chess/*.ts, so no page needs to import it.
+   Look: a printed chess book — paper pages, serif type, thin rules, blue diagrams. */
 
 .ch-host { container-type: inline-size; min-width: 0; }
 
@@ -78,3 +79,66 @@
 .ch-promo__glyph { font-size: 2rem; line-height: 1; }
 
 @media (prefers-reduced-motion: reduce) { .ch-clock { transition: none; } }
+/* ==================== e-book look (overrides the rules above) ==================== */
+.ch-host, .ch-dialog { --ch-serif: "Cormorant Garamond", "DM Serif Display", Georgia, "Times New Roman", serif; }
+.ch-host { font-family: var(--ch-serif); font-size: 1.08rem; }
+.ch-host .btn, .ch-dialog .btn { font-family: var(--font-body); }
+
+/* a "page": white sheet with a spine rule and a soft stacked edge */
+.ch-lobby, .ch-game {
+  padding: clamp(0.8rem, 3cqi, 1.8rem);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-left: 5px solid var(--accent);
+  border-radius: 2px var(--radius) var(--radius) 2px;
+  box-shadow: 3px 3px 0 var(--surface-2), 4px 4px 0 var(--line);
+}
+
+/* chapter heading */
+.ch-lobby__head { text-align: center; padding-bottom: 0.7rem; border-bottom: 3px double var(--rule-accent); }
+.ch-lobby__title { font-size: 2rem; font-weight: 400; }
+.ch-lobby__lede { font-style: italic; font-size: 1.05rem; }
+.ch-new { background: transparent; border-width: 0 0 1px; border-radius: 0; padding: 0.3rem 0 1.1rem; }
+.ch-fieldset legend, .ch-list__title { font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; }
+.ch-choice__text strong { font-size: 1.05rem; }
+.ch-choice__text span { font-style: italic; font-size: 0.9rem; }
+
+/* the list of games reads like a table of contents */
+.ch-games { gap: 0; }
+.ch-games__item { background: transparent; border-radius: 0; padding: 0.65rem 0; border-bottom: 1px dotted var(--line-strong); }
+
+/* board as a book diagram, in blue rather than brown */
+.ch-board { border: 1px solid var(--accent); outline: 4px solid var(--surface); box-shadow: 0 0 0 5px var(--line-strong); margin-block: 0.3rem; }
+.ch-board cg-board {
+  background-color: #eef4f8;
+  background-image: conic-gradient(#7ea6c0 25%, #eef4f8 0 50%, #7ea6c0 0 75%, #eef4f8 0);
+  background-size: 25% 25%;
+}
+.ch-board coords { font-family: var(--font-body); font-weight: 700; }
+.ch-board.cg-wrap coords coord:nth-child(n) { color: #06344f; text-shadow: 0 0 2px #fff; }
+
+.ch-player__name { font-family: var(--font-display); font-weight: 400; font-size: 1.1rem; }
+.ch-status { background: transparent; border-width: 0 0 3px; border-style: double; border-radius: 0; text-align: center; font-style: italic; font-size: 1.15rem; }
+.ch-status[data-tone="mine"] { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+
+/* notation, set like the text of a book */
+.ch-moves { background: transparent; border-width: 1px 0; border-radius: 0; font-family: var(--ch-serif); font-size: 1.1rem; }
+.ch-moves__row:nth-child(even) { background: var(--surface-2); }
+
+.ch-toast { margin: 0; padding: 0.45rem 0.75rem; text-align: center; font-style: italic; color: var(--text); background: var(--surface-2); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+
+/* ---- pop-ups ---- */
+.ch-dialog {
+  width: min(22rem, calc(100vw - 2rem)); padding: 1.6rem 1.4rem 1.3rem; text-align: center;
+  color: var(--text); background: var(--surface); font-family: var(--ch-serif);
+  border: 1px solid var(--line-strong); border-top: 5px solid var(--accent); border-radius: var(--radius);
+  box-shadow: 0 18px 50px -12px rgba(0, 0, 0, 0.45);
+}
+.ch-dialog::backdrop { background: rgba(10, 20, 28, 0.5); }
+.ch-dialog[open] { animation: ch-pop 0.18s ease-out; }
+.ch-dialog__glyph { font-size: 2.8rem; line-height: 1; color: var(--accent); }
+.ch-dialog__title { margin: 0.5rem 0 0.3rem; font-size: 1.6rem; }
+.ch-dialog__text { margin: 0 0 1.1rem; font-size: 1.1rem; color: var(--text-2); }
+.ch-dialog__actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.5rem; }
+@keyframes ch-pop { from { opacity: 0; transform: translateY(0.5rem); } }
+@media (prefers-reduced-motion: reduce) { .ch-dialog[open] { animation: none; } }
