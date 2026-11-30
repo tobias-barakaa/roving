@@ -30,6 +30,7 @@ import (
 	"roving/backend/internal/scheduling"
 	"roving/backend/internal/stream"
 	"roving/backend/internal/users"
+	"roving/backend/internal/ai"
 )
 
 
@@ -144,6 +145,23 @@ func main() {
 		}
 		return stream.RoleViewer, nil
 	})
+
+
+	// AI
+	var aiCipher *ai.CredentialCipher
+	
+	if len(cfg.AIEncryptionKey) == 32 {
+		aiCipher, err = ai.NewCredentialCipher(cfg.AIEncryptionKey)
+		if err != nil {
+			log.Fatalf("AI credential encryption initialization failed: %v", err)
+		}
+	}
+	
+	aiRepo := ai.NewRepository(db)
+	aiSvc := ai.NewService(aiRepo, aiCipher)
+	aiHandler := ai.NewHandler(aiSvc, requireAuth)
+
+	
 	realtime.RegisterChat(rtHub, streamReg) // once, here: not inside the resolver
 
 	// Chess: a separate, game-scoped WebSocket hub plus the REST service.
@@ -188,6 +206,7 @@ func main() {
 	notificationsHandler.Routes(api)
 	readingHandler.Routes(api)
 	notesHandler.Routes(api)
+	aiHandler.Routes(api)
 	realtime.Routes(api, rtHub, requireAuth, auth.UserID, auth.CookieName, cfg.FrontendOrigin)
 	chessHandler.Routes(api)
 
