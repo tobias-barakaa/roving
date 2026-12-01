@@ -33,6 +33,7 @@ func (h *Handler) Routes(rg *gin.RouterGroup) {
 		ai.PUT("/preferences", h.savePreferences)
 		ai.GET("/providers/:provider/models", h.listModels)
 		ai.POST("/providers/:provider/verify", h.verifyProvider)
+		ai.POST("/chat", h.chat)
 
 	}
 }
@@ -44,6 +45,10 @@ type saveProviderRequest struct {
 type savePreferenceRequest struct {
 	Provider string `json:"provider"`
 	Model    string `json:"model"`
+}
+
+type chatRequest struct {
+	Message string `json:"message" binding:"required"`
 }
 
 func (h *Handler) listProviders(c *gin.Context) {
@@ -146,26 +151,70 @@ func bindAI(c *gin.Context, dst any) bool {
 	return true
 }
 
-func (h *Handler) writeErr(c *gin.Context, err error) {
-	switch {
-	case errors.Is(err, ErrNotFound):
-		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+// func (h *Handler) writeErr(c *gin.Context, err error) {
+// 	switch {
+// 	case errors.Is(err, ErrNotFound):
+// 		c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
 
-	case errors.Is(err, ErrInvalid):
-		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid AI request"})
+// 	case errors.Is(err, ErrInvalid):
+// 		c.JSON(http.StatusBadRequest, gin.H{"error": "invalid AI request"})
 
-	case errors.Is(err, ErrInvalidEncryptionKey):
-		c.JSON(http.StatusServiceUnavailable, gin.H{
-			"error": "AI encryption is not configured",
-		})
+// 	case errors.Is(err, ErrInvalidEncryptionKey):
+// 		c.JSON(http.StatusServiceUnavailable, gin.H{
+// 			"error": "AI encryption is not configured",
+// 		})
 
-	default:
-		// Never log request bodies, provider keys, or decrypted credentials.
-		c.JSON(http.StatusInternalServerError, gin.H{
-			"error": "something went wrong",
-		})
-	}
-}
+// 		switch {
+// 		case errors.Is(err, ErrNotFound):
+// 			c.JSON(http.StatusNotFound, gin.H{"error": "not found"})
+
+// 		case errors.Is(err, ErrInvalid):
+// 			c.JSON(http.StatusBadRequest, gin.H{"error": "invalid AI request"})
+
+// 		case errors.Is(err, ErrPreferenceNotConfigured):
+// 			c.JSON(http.StatusConflict, gin.H{
+// 				"error": "configure an AI provider and default model first",
+// 			})
+
+// 		case errors.Is(err, ErrProviderUnauthorized):
+// 			c.JSON(http.StatusBadGateway, gin.H{
+// 				"error": "the AI provider rejected your saved API key",
+// 			})
+
+// 		case errors.Is(err, ErrModelUnavailable):
+// 			c.JSON(http.StatusUnprocessableEntity, gin.H{
+// 				"error": "the selected AI model is unavailable",
+// 			})
+
+// 		case errors.Is(err, ErrProviderUnavailable):
+// 			c.JSON(http.StatusServiceUnavailable, gin.H{
+// 				"error": "the AI provider is temporarily unavailable",
+// 			})
+
+// 		case errors.Is(err, ErrProviderResponse):
+// 			c.JSON(http.StatusBadGateway, gin.H{
+// 				"error": "the AI provider returned an invalid response",
+// 			})
+
+// 		case errors.Is(err, ErrProviderNotConfigured),
+// 			errors.Is(err, ErrInvalidEncryptionKey):
+// 			c.JSON(http.StatusServiceUnavailable, gin.H{
+// 				"error": "AI service is not configured",
+// 			})
+
+// 		default:
+// 			c.JSON(http.StatusInternalServerError, gin.H{
+// 				"error": "something went wrong",
+// 			})
+// 		}
+
+// 	default:
+// 		// Never log request bodies, provider keys, or decrypted credentials.
+// 		c.JSON(http.StatusInternalServerError, gin.H{
+// 			"error": "something went wrong",
+// 		})
+// 	}
+// }
 
 func (h *Handler) listModels(c *gin.Context) {
 	userID := auth.UserID(c)
@@ -200,4 +249,74 @@ func (h *Handler) verifyProvider(c *gin.Context) {
 	}
 
 	c.Status(http.StatusNoContent)
+}
+
+func (h *Handler) chat(c *gin.Context) {
+	var req chatRequest
+	if !bindAI(c, &req) {
+		return
+	}
+
+	result, err := h.svc.Chat(
+		c.Request.Context(),
+		auth.UserID(c),
+		req.Message,
+	)
+	if err != nil {
+		h.writeErr(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, result)
+}
+
+func (h *Handler) writeErr(c *gin.Context, err error) {
+	switch {
+	case errors.Is(err, ErrNotFound):
+		c.JSON(http.StatusNotFound, gin.H{
+			"error": "not found",
+		})
+
+	case errors.Is(err, ErrInvalid):
+		c.JSON(http.StatusBadRequest, gin.H{
+			"error": "invalid AI request",
+		})
+
+	case errors.Is(err, ErrPreferenceNotConfigured):
+		c.JSON(http.StatusConflict, gin.H{
+			"error": "configure an AI provider and default model first",
+		})
+
+	case errors.Is(err, ErrProviderUnauthorized):
+		c.JSON(http.StatusBadGateway, gin.H{
+			"error": "the AI provider rejected your saved API key",
+		})
+
+	case errors.Is(err, ErrModelUnavailable):
+		c.JSON(http.StatusUnprocessableEntity, gin.H{
+			"error": "the selected AI model is unavailable",
+		})
+
+	case errors.Is(err, ErrProviderUnavailable):
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error": "the AI provider is temporarily unavailable",
+		})
+
+	case errors.Is(err, ErrProviderResponse):
+		c.JSON(http.StatusBadGateway, gin.H{
+			"error": "the AI provider returned an invalid response",
+		})
+
+	case errors.Is(err, ErrProviderNotConfigured),
+		errors.Is(err, ErrInvalidEncryptionKey):
+		c.JSON(http.StatusServiceUnavailable, gin.H{
+			"error": "AI service is not configured",
+		})
+
+	default:
+		// Do not log request bodies, API keys, or decrypted credentials.
+		c.JSON(http.StatusInternalServerError, gin.H{
+			"error": "something went wrong",
+		})
+	}
 }

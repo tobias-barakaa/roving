@@ -17,7 +17,13 @@
 //   "",
 // );
 
-const BASE_URL = (import.meta.env.PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/+$/, "");
+// const BASE_URL = (import.meta.env.PUBLIC_API_URL ?? "http://localhost:8080").replace(/\/+$/, "");
+
+const API_ORIGIN = (import.meta.env.PUBLIC_API_URL ?? "http://localhost:8080")
+  .replace(/\/+$/, "")
+  .replace(/\/api(\/v1)?$/, "");
+
+const BASE_URL = `${API_ORIGIN}/api/v1`;
 
 export class ApiError extends Error {
   readonly status: number;

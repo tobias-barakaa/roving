@@ -73,6 +73,18 @@ export const endpoints = {
       },
   },
   
+  // ai: {
+  //   providers: "/ai/providers",
+  //   provider: (name: string) =>
+  //     `/ai/providers/${encodeURIComponent(name)}`,
+  //   models: (name: string) =>
+  //     `/ai/providers/${encodeURIComponent(name)}/models`,
+  //   verify: (name: string) =>
+  //     `/ai/providers/${encodeURIComponent(name)}/verify`,
+  //   preferences: "/ai/preferences",
+  // },
+
+
   ai: {
     providers: "/ai/providers",
     provider: (name: string) =>
@@ -82,6 +94,7 @@ export const endpoints = {
     verify: (name: string) =>
       `/ai/providers/${encodeURIComponent(name)}/verify`,
     preferences: "/ai/preferences",
+    chat: "/ai/chat",
   },
 
 

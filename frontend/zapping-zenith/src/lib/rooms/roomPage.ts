@@ -28,6 +28,7 @@ import type { RosterEntry, StreamRole } from "../stream/types";
 import { initChat } from "../stream/chat";
 import { initRoomNotes } from "./roomNotes";
 import { initRoomProgram } from "./roomProgram";
+import { aiApi } from "../api/ai";
 
 /* ------------------------------------------------------------ small helpers */
 
@@ -252,7 +253,7 @@ export function initRoomPage() {
       old.replaceWith(input);
     }
     oneLine("[data-rm-chat-input]");
-    oneLine("[data-rm-ai-form] textarea");
+    // oneLine("[data-rm-ai-form] textarea");
 
     root.querySelectorAll("[data-rm-initials]").forEach((n) => (n.textContent = initialsOf(myName)));
 
@@ -440,8 +441,179 @@ export function initRoomPage() {
     chatTab?.addEventListener("click", () => window.setTimeout(updateUnread));
 
     // The Ask AI form is inert on purpose.
-    root.querySelector("[data-rm-ai-form]")?.addEventListener("submit", (e) => e.preventDefault());
+    // root.querySelector("[data-rm-ai-form]")?.addEventListener("submit", (e) => e.preventDefault());
 
+    /* ---- Ask AI ---- */
+    const aiForm = root.querySelector<HTMLFormElement>("[data-rm-ai-form]");
+    const aiPane = root.querySelector<HTMLElement>('[data-rm-pane="ai"]');
+    
+    if (aiForm && aiPane) {
+      const aiInput = aiForm.querySelector<HTMLTextAreaElement>("textarea");
+      const aiButton = aiForm.querySelector<HTMLButtonElement>(
+        'button[type="submit"]',
+      );
+      const aiNotice = aiPane.querySelector<HTMLElement>(".rm-note");
+    
+      // Keep AI output separate from live room chat.
+      const aiLog = el("div", "rm-ai__log");
+      aiLog.setAttribute("aria-live", "polite");
+      aiLog.setAttribute("aria-label", "AI conversation");
+    
+      aiForm.before(aiLog);
+    
+      let aiReady = false;
+      let aiBusy = false;
+    
+      function setAINotice(message: string, settingsLink = false) {
+        if (!aiNotice) return;
+    
+        aiNotice.replaceChildren(document.createTextNode(message));
+    
+        if (settingsLink) {
+          aiNotice.append(document.createTextNode(" "));
+    
+          const link = el("a", "", "Open AI settings");
+          link.setAttribute("href", "/dashboard/settings");
+          aiNotice.append(link);
+        }
+    
+        aiNotice.hidden = false;
+      }
+    
+      function addAIMessage(role: "user" | "assistant", content: string) {
+        const message = el(
+          "div",
+          `rm-ai__message rm-ai__message--${role}`,
+        );
+    
+        const label = el(
+          "strong",
+          "rm-ai__message-label",
+          role === "user" ? "You" : "Study assistant",
+        );
+    
+        const body = el("p", "rm-ai__message-content", content);
+    
+        message.append(label, body);
+        aiLog.append(message);
+        aiLog.scrollTop = aiLog.scrollHeight;
+      }
+    
+      function setAILoading(loading: boolean) {
+        aiBusy = loading;
+    
+        if (aiInput) aiInput.disabled = loading || !aiReady;
+        if (aiButton) aiButton.disabled = loading || !aiReady;
+    
+        if (aiButton) {
+          aiButton.textContent = loading ? "Thinking…" : "Ask";
+        }
+      }
+    
+      async function loadAISettings() {
+        setAINotice("Checking your AI settings…");
+    
+        if (aiInput) aiInput.disabled = true;
+        if (aiButton) aiButton.disabled = true;
+    
+        try {
+          const [preference, credentials] = await Promise.all([
+            aiApi.getPreference(),
+            aiApi.listProviders(),
+          ]);
+    
+          const provider = preference.provider;
+          const model = preference.model;
+    
+          const hasCredential = credentials.providers.some(
+            (item) => item.provider === provider,
+          );
+    
+          if (!provider || !model || !hasCredential) {
+            aiReady = false;
+    
+            setAINotice(
+              "Connect an AI provider and choose a default model to use the study assistant.",
+              true,
+            );
+    
+            return;
+          }
+    
+          aiReady = true;
+    
+          if (aiNotice) {
+            aiNotice.textContent =
+              `Using ${provider === "openai" ? "OpenAI" : "Hugging Face"} · ${model}`;
+          }
+    
+          if (aiInput) {
+            aiInput.disabled = false;
+            aiInput.placeholder = "Ask the study assistant…";
+          }
+    
+          if (aiButton) aiButton.disabled = false;
+        } catch (err) {
+          aiReady = false;
+    
+          setAINotice(
+            `Couldn't load your AI settings: ${describeError(err)}`,
+            true,
+          );
+        }
+      }
+    
+      aiForm.addEventListener("submit", async (event) => {
+        event.preventDefault();
+    
+        if (!aiReady || aiBusy || !aiInput) return;
+    
+        const message = aiInput.value.trim();
+        if (!message) return;
+    
+        if (message.length > 8000) {
+          setAINotice("Your question must be 8,000 characters or fewer.");
+          return;
+        }
+    
+        aiInput.value = "";
+        addAIMessage("user", message);
+        setAILoading(true);
+    
+        const loadingMessage = el(
+          "p",
+          "rm-ai__loading",
+          "Study assistant is thinking…",
+        );
+    
+        aiLog.append(loadingMessage);
+    
+        try {
+          const response = await aiApi.chat(message);
+    
+          loadingMessage.remove();
+          addAIMessage("assistant", response.content);
+    
+          if (aiNotice) {
+            aiNotice.textContent =
+              `Answered by ${response.provider} · ${response.model}`;
+          }
+        } catch (err) {
+          loadingMessage.remove();
+    
+          setAINotice(
+            `Couldn't get an AI response: ${describeError(err)}`,
+          );
+        } finally {
+          setAILoading(false);
+          aiInput.focus();
+        }
+      });
+    
+      void loadAISettings();
+    }
+
+    
     let torn = false;
     const teardown = () => {
       if (torn) return;
@@ -456,6 +628,7 @@ export function initRoomPage() {
       realtime.stop();
     };
 
+    
     /* ---- microphone level meter ---- */
     let meter: LevelMeter | null = null;
     const stopMeter = () => { meter?.stop(); meter = null; meterBar.style.transform = "scaleX(0)"; };

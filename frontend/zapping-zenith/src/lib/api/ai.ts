@@ -22,6 +22,14 @@ export interface AIPreference {
   updatedAt?: string;
 }
 
+export interface AIChatResponse {
+  provider: AIProviderName;
+  model: string;
+  content: string;
+  inputTokens: number;
+  outputTokens: number;
+}
+
 export const aiApi = {
   async listProviders() {
     return api.get<{ providers: AIProviderStatus[] }>(
@@ -56,5 +64,12 @@ export const aiApi = {
       provider,
       model,
     });
+  },
+
+  async chat(message: string) {
+    return api.post<AIChatResponse>(
+      endpoints.ai.chat,
+      { message },
+    );
   },
 };
