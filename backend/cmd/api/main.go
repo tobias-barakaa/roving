@@ -13,6 +13,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/joho/godotenv"
 
+	"roving/backend/internal/ai"
 	"roving/backend/internal/attendance"
 	"roving/backend/internal/auth"
 	"roving/backend/internal/chess"
@@ -30,9 +31,7 @@ import (
 	"roving/backend/internal/scheduling"
 	"roving/backend/internal/stream"
 	"roving/backend/internal/users"
-	"roving/backend/internal/ai"
 )
-
 
 func main() {
 	if err := godotenv.Load(); err != nil {
@@ -133,35 +132,42 @@ func main() {
 		if !detail.CanEnter {
 			return "", errors.New("you cannot enter this room")
 		}
-	
+
 		// The group owner is the only publisher. Everything else is mic-only.
 		// (Optionally: explicit room hosts of a restricted room can publish too —
 		// uncomment the second clause if that's desired.)
 		canPublish := detail.MyRole == rooms.GroupRoleOwner
 		// || detail.MyRoomRole == rooms.RoomRoleHost
-	
+
 		if canPublish {
 			return stream.RoleHost, nil
 		}
 		return stream.RoleViewer, nil
 	})
 
-
 	// AI
 	var aiCipher *ai.CredentialCipher
-	
+
 	if len(cfg.AIEncryptionKey) == 32 {
 		aiCipher, err = ai.NewCredentialCipher(cfg.AIEncryptionKey)
 		if err != nil {
 			log.Fatalf("AI credential encryption initialization failed: %v", err)
 		}
 	}
-	
+
 	aiRepo := ai.NewRepository(db)
 	aiSvc := ai.NewService(aiRepo, aiCipher)
+
+	if err := aiSvc.RegisterProvider(ai.NewHuggingFaceProvider(nil)); err != nil {
+		log.Fatalf("Hugging Face provider registration failed: %v", err)
+	}
+
+	if err := aiSvc.RegisterProvider(ai.NewOpenAIProvider(nil)); err != nil {
+		log.Fatalf("OpenAI provider registration failed: %v", err)
+	}
+
 	aiHandler := ai.NewHandler(aiSvc, requireAuth)
 
-	
 	realtime.RegisterChat(rtHub, streamReg) // once, here: not inside the resolver
 
 	// Chess: a separate, game-scoped WebSocket hub plus the REST service.
@@ -211,9 +217,9 @@ func main() {
 	chessHandler.Routes(api)
 
 	for _, route := range router.Routes() {
-    if route.Method == "GET" {
-        log.Printf("REGISTERED GET: %s", route.Path)
-    }
+		if route.Method == "GET" {
+			log.Printf("REGISTERED GET: %s", route.Path)
+		}
 	}
 
 	addr := os.Getenv("API_ADDR")
@@ -246,7 +252,6 @@ func main() {
 		log.Fatal(err)
 	}
 }
-
 
 // package main
 
@@ -281,7 +286,6 @@ func main() {
 // 	"roving/backend/internal/stream"
 // 	"roving/backend/internal/users"
 // )
-
 
 // func main() {
 // 	if err := godotenv.Load(); err != nil {
@@ -382,13 +386,13 @@ func main() {
 // 		if !detail.CanEnter {
 // 			return "", errors.New("you cannot enter this room")
 // 		}
-	
+
 // 		// The group owner is the only publisher. Everything else is mic-only.
 // 		// (Optionally: explicit room hosts of a restricted room can publish too —
 // 		// uncomment the second clause if that's desired.)
 // 		canPublish := detail.MyRole == rooms.GroupRoleOwner
 // 		// || detail.MyRoomRole == rooms.RoomRoleHost
-	
+
 // 		if canPublish {
 // 			return stream.RoleHost, nil
 // 		}
@@ -470,7 +474,6 @@ func main() {
 // 		log.Fatal(err)
 // 	}
 // }
-
 
 // package main
 
@@ -712,7 +715,7 @@ func main() {
 // // 	"roving/backend/internal/scheduling"
 // // 	"roving/backend/internal/users"
 // // 	"roving/backend/internal/stream"
-	
+
 // // )
 
 // // func main() {
@@ -798,8 +801,6 @@ func main() {
 // // 		},
 // // 	})
 
-
-
 // // 	// NEW: stream package wiring
 // // 	// streamReg := stream.NewRegistry()
 // // 	streamReg := stream.NewRegistry()
@@ -823,8 +824,6 @@ func main() {
 // //     return stream.RoleFor(detail.MyRoomRole.String()), nil
 // // 	})
 
-
-
 // // 	stream.Register(hub, streamReg, func(ctx context.Context, userID, groupID, roomID string) (stream.Role, error) {
 // //     room, err := roomsSvc.Get(ctx, userID, groupID, roomID) // <- your real method
 // //     if err != nil {
@@ -838,7 +837,7 @@ func main() {
 // //     // userID == group owner id, and stream.RoleViewer for everyone else.
 // //     return stream.RoleFor(string(room.MyRoomRole)), nil
 // // 	})
-	
+
 // // 	realtime.RegisterChat(hub, streamReg)
 // // 	hub.OnDisconnect(func(c *realtime.Client) { streamReg.RemoveConn(c.ID, hub) })
 
@@ -916,4 +915,3 @@ func main() {
 // // 		log.Fatal(err)
 // // 	}
 // // }
-

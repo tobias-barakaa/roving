@@ -1,0 +1,515 @@
+
+---
+import DashboardLayout from "../../layouts/DashboardLayout.astro";
+---
+
+<DashboardLayout title="Settings">
+  <header class="page-head">
+    <div>
+      <span class="eyebrow">Account</span>
+      <h1>Settings</h1>
+      <p>Manage your preferences and AI provider connections.</p>
+    </div>
+  </header>
+
+  <section class="settings-section">
+    <h2>Appearance</h2>
+    <p class="section-description">Choose how Rovingr looks.</p>
+
+    <fieldset class="field theme-field">
+      <legend class="label">Theme</legend>
+      <div class="radios" data-theme-options>
+        <label class="radio">
+          <input type="radio" name="theme" value="light" />
+          <div><strong>Light</strong><span>Ivory paper, like a printed page.</span></div>
+        </label>
+        <label class="radio">
+          <input type="radio" name="theme" value="dark" />
+          <div><strong>Dark</strong><span>A softly lit library at night.</span></div>
+        </label>
+        <label class="radio">
+          <input type="radio" name="theme" value="system" />
+          <div><strong>Match my device</strong><span>Follow your system setting.</span></div>
+        </label>
+      </div>
+    </fieldset>
+  </section>
+
+  <section class="settings-section ai-settings">
+    <div class="section-heading">
+      <div>
+        <h2>AI Providers</h2>
+        <p class="section-description">
+          Connect your own AI account to use Ask AI in study rooms.
+          Your API keys are encrypted before being stored.
+        </p>
+      </div>
+      <span class="settings-status" data-ai-loading>Loading...</span>
+    </div>
+
+    <div class="provider-card" data-provider-card="openai">
+      <div class="provider-heading">
+        <div>
+          <h3>OpenAI</h3>
+          <p>Connect your OpenAI API account.</p>
+        </div>
+        <span class="provider-status" data-provider-status="openai">Not connected</span>
+      </div>
+
+      <form data-provider-form="openai">
+        <label class="label" for="openai-key">API key</label>
+        <input
+          class="settings-input"
+          id="openai-key"
+          name="apiKey"
+          type="password"
+          placeholder="Enter your OpenAI API key"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="4096"
+        />
+        <div class="provider-actions">
+          <button class="btn btn--primary" type="submit">Save key</button>
+          <button class="btn btn--ghost" type="button" data-verify="openai">Verify key</button>
+          <button class="btn btn--ghost" type="button" data-remove="openai">Remove</button>
+        </div>
+      </form>
+      <p class="provider-message" data-provider-message="openai" role="status"></p>
+    </div>
+
+    <div class="provider-card" data-provider-card="huggingface">
+      <div class="provider-heading">
+        <div>
+          <h3>Hugging Face</h3>
+          <p>Connect your Hugging Face access token.</p>
+        </div>
+        <span class="provider-status" data-provider-status="huggingface">Not connected</span>
+      </div>
+
+      <form data-provider-form="huggingface">
+        <label class="label" for="huggingface-key">Access token</label>
+        <input
+          class="settings-input"
+          id="huggingface-key"
+          name="apiKey"
+          type="password"
+          placeholder="Enter your Hugging Face token"
+          autocomplete="off"
+          spellcheck="false"
+          maxlength="4096"
+        />
+        <div class="provider-actions">
+          <button class="btn btn--primary" type="submit">Save token</button>
+          <button class="btn btn--ghost" type="button" data-verify="huggingface">Verify token</button>
+          <button class="btn btn--ghost" type="button" data-remove="huggingface">Remove</button>
+        </div>
+      </form>
+      <p class="provider-message" data-provider-message="huggingface" role="status"></p>
+    </div>
+
+    <div class="provider-card">
+      <h3>Default AI model</h3>
+      <p class="section-description">
+        Choose which connected provider and model Ask AI should use by default.
+      </p>
+
+      <label class="label" for="ai-default-provider">Provider</label>
+      <select class="settings-input" id="ai-default-provider">
+        <option value="">Choose a provider</option>
+        <option value="openai">OpenAI</option>
+        <option value="huggingface">Hugging Face</option>
+      </select>
+
+      <label class="label model-label" for="ai-default-model">Model</label>
+      <select class="settings-input" id="ai-default-model" disabled>
+        <option value="">Choose a model</option>
+      </select>
+
+      <button class="btn btn--primary preference-save" type="button" data-save-preference disabled>
+        Save default model
+      </button>
+      <p class="provider-message" data-preference-message role="status"></p>
+    </div>
+  </section>
+</DashboardLayout>
+
+<script>
+  import { getTheme, setTheme, type ThemeChoice } from "../../lib/theme";
+  import {
+    aiApi,
+    type AIProviderName,
+    type AIModel,
+  } from "../../lib/api/ai";
+  import { describeError } from "../../lib/api/client";
+
+  const radios = document.querySelectorAll<HTMLInputElement>(
+    "[data-theme-options] input",
+  );
+
+  radios.forEach((radio) => {
+    radio.checked = radio.value === getTheme();
+    radio.addEventListener("change", () => {
+      setTheme(radio.value as ThemeChoice);
+    });
+  });
+
+  const providers: AIProviderName[] = ["openai", "huggingface"];
+
+  const loading = document.querySelector<HTMLElement>("[data-ai-loading]")!;
+  const providerSelect = document.querySelector<HTMLSelectElement>(
+    "#ai-default-provider",
+  )!;
+  const modelSelect = document.querySelector<HTMLSelectElement>(
+    "#ai-default-model",
+  )!;
+  const savePreferenceButton = document.querySelector<HTMLButtonElement>(
+    "[data-save-preference]",
+  )!;
+  const preferenceMessage = document.querySelector<HTMLElement>(
+    "[data-preference-message]",
+  )!;
+
+  const connected = new Set<AIProviderName>();
+  const modelCache = new Map<AIProviderName, AIModel[]>();
+
+  function providerMessage(provider: AIProviderName, message: string) {
+    const element = document.querySelector<HTMLElement>(
+      `[data-provider-message="${provider}"]`,
+    );
+    if (element) element.textContent = message;
+  }
+
+  function setProviderStatus(provider: AIProviderName, connected: boolean, hint = "") {
+    const element = document.querySelector<HTMLElement>(
+      `[data-provider-status="${provider}"]`,
+    );
+
+    if (!element) return;
+
+    element.textContent = connected
+      ? `Connected${hint ? ` · ••••${hint}` : ""}`
+      : "Not connected";
+  }
+
+  async function loadProviders() {
+    loading.textContent = "Loading providers...";
+
+    try {
+      const result = await aiApi.listProviders();
+
+      connected.clear();
+
+      for (const provider of result.providers) {
+        connected.add(provider.provider);
+        setProviderStatus(provider.provider, true, provider.keyHint);
+      }
+
+      for (const provider of providers) {
+        if (!connected.has(provider)) {
+          setProviderStatus(provider, false);
+        }
+      }
+
+      providerSelect.querySelectorAll("option").forEach((option) => {
+        if (option.value) {
+          (option as HTMLOptionElement).disabled =
+            !connected.has(option.value as AIProviderName);
+        }
+      });
+
+      loading.textContent = "Provider settings loaded";
+    } catch (error) {
+      loading.textContent = describeError(error);
+    }
+  }
+
+  async function loadModels(provider: AIProviderName, preferredModel = "") {
+    modelSelect.disabled = true;
+    savePreferenceButton.disabled = true;
+    modelSelect.replaceChildren(new Option("Loading models...", ""));
+
+    try {
+      const result = await aiApi.listModels(provider);
+
+      modelCache.set(provider, result.models);
+      modelSelect.replaceChildren(new Option("Choose a model", ""));
+
+      for (const model of result.models) {
+        modelSelect.add(new Option(model.name, model.id));
+      }
+
+      if (preferredModel && result.models.some((m) => m.id === preferredModel)) {
+        modelSelect.value = preferredModel;
+      }
+
+      modelSelect.disabled = result.models.length === 0;
+      savePreferenceButton.disabled = true;
+
+      if (result.models.length === 0) {
+        modelSelect.replaceChildren(new Option("No models returned", ""));
+      }
+    } catch (error) {
+      modelSelect.replaceChildren(new Option("Could not load models", ""));
+      preferenceMessage.textContent = describeError(error);
+    }
+  }
+
+  for (const provider of providers) {
+    const form = document.querySelector<HTMLFormElement>(
+      `[data-provider-form="${provider}"]`,
+    )!;
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+
+      const input = form.elements.namedItem("apiKey") as HTMLInputElement;
+      const apiKey = input.value.trim();
+
+      if (!apiKey) {
+        providerMessage(provider, "Enter an API key first.");
+        return;
+      }
+
+      const button = form.querySelector<HTMLButtonElement>(
+        'button[type="submit"]',
+      )!;
+
+      button.disabled = true;
+      providerMessage(provider, "Saving securely...");
+
+      try {
+        await aiApi.saveProvider(provider, apiKey);
+        input.value = "";
+        connected.add(provider);
+        setProviderStatus(provider, true);
+        providerMessage(provider, "API key saved successfully.");
+        await loadProviders();
+      } catch (error) {
+        providerMessage(provider, describeError(error));
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    document.querySelector<HTMLButtonElement>(
+      `[data-verify="${provider}"]`,
+    )!.addEventListener("click", async (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+      button.disabled = true;
+      providerMessage(provider, "Verifying API key...");
+
+      try {
+        await aiApi.verifyProvider(provider);
+        providerMessage(provider, "API key verified successfully.");
+      } catch (error) {
+        providerMessage(provider, describeError(error));
+      } finally {
+        button.disabled = false;
+      }
+    });
+
+    document.querySelector<HTMLButtonElement>(
+      `[data-remove="${provider}"]`,
+    )!.addEventListener("click", async (event) => {
+      const button = event.currentTarget as HTMLButtonElement;
+
+      if (!window.confirm(`Remove your ${provider} API key?`)) return;
+
+      button.disabled = true;
+
+      try {
+        await aiApi.deleteProvider(provider);
+        connected.delete(provider);
+        modelCache.delete(provider);
+        setProviderStatus(provider, false);
+        providerMessage(provider, "API key removed.");
+        await loadProviders();
+
+        if (providerSelect.value === provider) {
+          providerSelect.value = "";
+          modelSelect.replaceChildren(new Option("Choose a model", ""));
+          modelSelect.disabled = true;
+          savePreferenceButton.disabled = true;
+        }
+      } catch (error) {
+        providerMessage(provider, describeError(error));
+      } finally {
+        button.disabled = false;
+      }
+    });
+  }
+
+  providerSelect.addEventListener("change", async () => {
+    const provider = providerSelect.value as AIProviderName;
+
+    preferenceMessage.textContent = "";
+    modelSelect.replaceChildren(new Option("Choose a model", ""));
+    modelSelect.disabled = true;
+    savePreferenceButton.disabled = true;
+
+    if (providers.includes(provider) && connected.has(provider)) {
+      await loadModels(provider);
+    }
+  });
+
+  modelSelect.addEventListener("change", () => {
+    savePreferenceButton.disabled = !modelSelect.value;
+  });
+
+  savePreferenceButton.addEventListener("click", async () => {
+    const provider = providerSelect.value as AIProviderName;
+    const model = modelSelect.value;
+
+    if (!providers.includes(provider) || !model) return;
+
+    savePreferenceButton.disabled = true;
+    preferenceMessage.textContent = "Saving preference...";
+
+    try {
+      await aiApi.savePreference(provider, model);
+      preferenceMessage.textContent = "Default AI model saved.";
+    } catch (error) {
+      preferenceMessage.textContent = describeError(error);
+    } finally {
+      savePreferenceButton.disabled = !modelSelect.value;
+    }
+  });
+
+  async function loadPreference() {
+    try {
+      const preference = await aiApi.getPreference();
+
+      if (
+        preference.provider &&
+        providers.includes(preference.provider) &&
+        connected.has(preference.provider)
+      ) {
+        providerSelect.value = preference.provider;
+        await loadModels(preference.provider, preference.model ?? "");
+      }
+    } catch (error) {
+      preferenceMessage.textContent = describeError(error);
+    }
+  }
+
+  async function initializeAISettings() {
+    await loadProviders();
+    await loadPreference();
+  }
+
+  void initializeAISettings();
+</script>
+
+<style>
+  .settings-section {
+    max-width: 48rem;
+    margin-top: 2rem;
+  }
+
+  .settings-section h2 {
+    margin-bottom: 0.35rem;
+  }
+
+  .section-description {
+    color: var(--muted, #888);
+    margin-top: 0;
+    line-height: 1.6;
+  }
+
+  .theme-field {
+    border: 0;
+    padding: 0;
+    margin: 1rem 0 0;
+    max-width: 30rem;
+  }
+
+  .section-heading,
+  .provider-heading {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  .settings-status,
+  .provider-status {
+    font-size: 0.8rem;
+    color: var(--muted, #888);
+  }
+
+  .provider-card {
+    border: 1px solid var(--line, #333);
+    border-radius: 0.85rem;
+    padding: 1.25rem;
+    margin-top: 1rem;
+    background: var(--surface, transparent);
+  }
+
+  .provider-card h3 {
+    margin: 0 0 0.3rem;
+  }
+
+  .provider-card p {
+    margin-top: 0;
+  }
+
+  .provider-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.6rem;
+    margin-top: 1rem;
+  }
+
+  .settings-input {
+    display: block;
+    width: 100%;
+    max-width: 34rem;
+    min-height: 2.7rem;
+    padding: 0.65rem 0.8rem;
+    border: 1px solid var(--line-strong, #555);
+    border-radius: 0.5rem;
+    background: var(--surface, transparent);
+    color: var(--text, inherit);
+    font: inherit;
+    margin: 0.4rem 0 1rem;
+  }
+
+  .settings-input:focus {
+    outline: 2px solid var(--accent, #888);
+    outline-offset: 2px;
+  }
+
+  .provider-message {
+    min-height: 1.2rem;
+    margin: 0.8rem 0 0;
+    font-size: 0.875rem;
+    color: var(--muted, #888);
+  }
+
+  .model-label {
+    display: block;
+    margin-top: 1rem;
+  }
+
+  .preference-save {
+    margin-top: 0.5rem;
+  }
+
+  button:disabled,
+  select:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
+
+  @media (max-width: 600px) {
+    .section-heading,
+    .provider-heading {
+      align-items: flex-start;
+      flex-direction: column;
+    }
+
+    .provider-actions > button {
+      flex: 1 1 auto;
+    }
+  }
+</style>

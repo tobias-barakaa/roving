@@ -1,4 +1,3 @@
-
 package ai
 
 import (
@@ -32,6 +31,9 @@ func (h *Handler) Routes(rg *gin.RouterGroup) {
 
 		ai.GET("/preferences", h.getPreferences)
 		ai.PUT("/preferences", h.savePreferences)
+		ai.GET("/providers/:provider/models", h.listModels)
+		ai.POST("/providers/:provider/verify", h.verifyProvider)
+
 	}
 }
 
@@ -105,8 +107,8 @@ func (h *Handler) getPreferences(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{
-		"provider": preference.DefaultProvider,
-		"model":    preference.DefaultModel,
+		"provider":  preference.DefaultProvider,
+		"model":     preference.DefaultModel,
 		"updatedAt": preference.UpdatedAt,
 	})
 }
@@ -163,4 +165,39 @@ func (h *Handler) writeErr(c *gin.Context, err error) {
 			"error": "something went wrong",
 		})
 	}
+}
+
+func (h *Handler) listModels(c *gin.Context) {
+	userID := auth.UserID(c)
+	provider := c.Param("provider")
+
+	models, err := h.svc.ListModels(
+		c.Request.Context(),
+		userID,
+		provider,
+	)
+	if err != nil {
+		h.writeErr(c, err)
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"models": models,
+	})
+}
+
+func (h *Handler) verifyProvider(c *gin.Context) {
+	userID := auth.UserID(c)
+	provider := c.Param("provider")
+
+	if err := h.svc.VerifyProvider(
+		c.Request.Context(),
+		userID,
+		provider,
+	); err != nil {
+		h.writeErr(c, err)
+		return
+	}
+
+	c.Status(http.StatusNoContent)
 }

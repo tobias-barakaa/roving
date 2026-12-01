@@ -8,14 +8,16 @@ import (
 )
 
 type Service struct {
-	repo   *Repository
-	cipher *CredentialCipher
+	repo      *Repository
+	cipher    *CredentialCipher
+	providers map[string]Provider
 }
 
 func NewService(repo *Repository, cipher *CredentialCipher) *Service {
 	return &Service{
-		repo:   repo,
-		cipher: cipher,
+		repo:      repo,
+		cipher:    cipher,
+		providers: make(map[string]Provider),
 	}
 }
 
@@ -179,3 +181,142 @@ func (s *Service) GetPreference(
 	}
 	return preference, err
 }
+
+// RegisterProvider adds a supported provider adapter to the service.
+func (s *Service) RegisterProvider(provider Provider) error {
+	if provider == nil || !validProvider(provider.Name()) {
+		return ErrInvalid
+	}
+
+	s.providers[provider.Name()] = provider
+	return nil
+}
+
+func (s *Service) getProvider(name string) (Provider, error) {
+	if !validProvider(name) {
+		return nil, ErrInvalid
+	}
+
+	provider, ok := s.providers[name]
+	if !ok {
+		return nil, ErrProviderNotConfigured
+	}
+
+	return provider, nil
+}
+
+// ListModels retrieves models using the current user's saved API key.
+func (s *Service) ListModels(
+	ctx context.Context,
+	userID string,
+	providerName string,
+) ([]AIModel, error) {
+	provider, err := s.getProvider(providerName)
+	if err != nil {
+		return nil, err
+	}
+
+	apiKey, err := s.GetAPIKey(ctx, userID, providerName)
+	if err != nil {
+		return nil, err
+	}
+
+	return provider.ListModels(ctx, apiKey)
+}
+
+// VerifyProvider checks the current user's saved API key.
+func (s *Service) VerifyProvider(
+	ctx context.Context,
+	userID string,
+	providerName string,
+) error {
+	provider, err := s.getProvider(providerName)
+	if err != nil {
+		return err
+	}
+
+	apiKey, err := s.GetAPIKey(ctx, userID, providerName)
+	if err != nil {
+		return err
+	}
+
+	return provider.Verify(ctx, apiKey)
+}
+
+
+func (s *Service) Chat(
+	ctx context.Context,
+	userID, message string,
+) (*AIChatResult, error) {
+	message = strings.TrimSpace(message)
+
+	if userID == "" || message == "" ||
+		len(message) > 8000 || !utf8.ValidString(message) {
+		return nil, ErrInvalid
+	}
+
+	// Retrieve the user's saved provider and model.
+	preference, err := s.GetPreference(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	if preference.DefaultProvider == nil ||
+		preference.DefaultModel == nil ||
+		*preference.DefaultProvider == "" ||
+		*preference.DefaultModel == "" {
+		return nil, ErrPreferenceNotConfigured
+	}
+
+	providerName := *preference.DefaultProvider
+	modelName := *preference.DefaultModel
+
+	// Find the registered provider adapter.
+	provider, err := s.getProvider(providerName)
+	if err != nil {
+		return nil, err
+	}
+
+	// Retrieve and decrypt this user's saved API key.
+	apiKey, err := s.GetAPIKey(ctx, userID, providerName)
+	if err != nil {
+		return nil, err
+	}
+
+	// Send only the user's question.
+	response, err := provider.Chat(ctx, apiKey, AIRequest{
+		Model: modelName,
+		Messages: []AIMessage{
+			{
+				Role:    "user",
+				Content: message,
+			},
+		},
+		MaxTokens: 1024,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if response == nil || strings.TrimSpace(response.Content) == "" {
+		return nil, ErrProviderResponse
+	}
+
+	// Use the selected model if the provider doesn't return a model name.
+	responseModel := response.Model
+	if responseModel == "" {
+		responseModel = modelName
+	}
+
+	return &AIChatResult{
+		Provider:     providerName,
+		Model:        responseModel,
+		Content:      response.Content,
+		InputTokens:  response.InputTokens,
+		OutputTokens: response.OutputTokens,
+	}, nil
+}
+
+
+
+

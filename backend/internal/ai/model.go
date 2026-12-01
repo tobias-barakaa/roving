@@ -6,8 +6,10 @@ import (
 )
 
 var (
-	ErrNotFound = errors.New("AI credential not found")
-	ErrInvalid  = errors.New("invalid AI request")
+	ErrNotFound              = errors.New("AI credential not found")
+	ErrInvalid               = errors.New("invalid AI request")
+	ErrProviderNotConfigured = errors.New("AI provider is not configured")
+	ErrPreferenceNotConfigured = errors.New("AI provider and model preference not configured")
 )
 
 const (
@@ -44,4 +46,13 @@ type UserPreference struct {
 	DefaultProvider *string
 	DefaultModel    *string
 	UpdatedAt       time.Time
+}
+
+
+type AIChatResult struct {
+	Provider     string `json:"provider"`
+	Model        string `json:"model"`
+	Content      string `json:"content"`
+	InputTokens  int    `json:"inputTokens"`
+	OutputTokens int    `json:"outputTokens"`
 }

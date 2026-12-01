@@ -72,6 +72,17 @@ export const endpoints = {
           `/groups/${encodeURIComponent(gid)}/rooms/${encodeURIComponent(rid)}/program/reset`,
       },
   },
+  
+  ai: {
+    providers: "/ai/providers",
+    provider: (name: string) =>
+      `/ai/providers/${encodeURIComponent(name)}`,
+    models: (name: string) =>
+      `/ai/providers/${encodeURIComponent(name)}/models`,
+    verify: (name: string) =>
+      `/ai/providers/${encodeURIComponent(name)}/verify`,
+    preferences: "/ai/preferences",
+  },
 
 
 
