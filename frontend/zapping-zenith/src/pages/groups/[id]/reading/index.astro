@@ -1,0 +1,273 @@
+---
+// /groups/[id]/reading — the group's PDF library.
+import DashboardLayout from "../../../../layouts/DashboardLayout.astro";
+import "../../../../styles/library.css";
+
+export const prerender = false;
+const { id } = Astro.params;
+---
+
+<DashboardLayout title="Reading library">
+  <div data-lb data-group-id={id}>
+    <header class="page-head">
+      <div>
+        <a class="lb-back" href={`/groups/${id}`}>← Back to group</a><br />
+        <span class="eyebrow">Reading</span>
+        <h1>Library</h1>
+        <p>PDFs shared with this group. Open one to read it here, or download a copy.</p>
+      </div>
+      <button class="btn btn--primary" type="button" data-open-upload>Upload PDF</button>
+    </header>
+
+    <form class="lb-toolbar" data-search role="search">
+      <label class="visually-hidden" for="lb-q">Search the library</label>
+      <input class="input" id="lb-q" type="search" placeholder="Search title, author or description" autocomplete="off" />
+      <label class="visually-hidden" for="lb-kind">Type</label>
+      <select class="select" id="lb-kind">
+        <option value="">All types</option>
+        <option value="book">Books</option>
+        <option value="article">Articles</option>
+        <option value="paper">Papers</option>
+        <option value="other">Other</option>
+      </select>
+      <label class="visually-hidden" for="lb-sort">Order</label>
+      <select class="select" id="lb-sort">
+        <option value="new">Newest first</option>
+        <option value="title">Title A–Z</option>
+      </select>
+    </form>
+
+    <p class="notice notice--error" data-page-error role="alert" hidden></p>
+    <div data-state></div>
+    <div class="cards lb-list" data-list></div>
+
+    <dialog class="dialog" data-upload-dialog aria-labelledby="lb-up-title">
+      <form data-upload-form novalidate>
+        <div><span class="eyebrow">New material</span><h2 id="lb-up-title">Upload a PDF</h2></div>
+
+        <label class="lb-drop" data-drop>
+          <input type="file" accept="application/pdf,.pdf" data-file />
+          <strong data-drop-title>Choose a PDF</strong>
+          <span data-drop-hint>or drop it here · up to 50 MB</span>
+        </label>
+
+        <div class="field">
+          <label for="lb-title">Title</label>
+          <input class="input" id="lb-title" name="title" type="text" maxlength="200" autocomplete="off" placeholder="Taken from the file name if left empty" />
+        </div>
+        <div class="field">
+          <label for="lb-author">Author (optional)</label>
+          <input class="input" id="lb-author" name="author" type="text" maxlength="200" autocomplete="off" />
+        </div>
+        <div class="field">
+          <label for="lb-up-kind">Type</label>
+          <select class="select" id="lb-up-kind" name="kind">
+            <option value="book">Book</option>
+            <option value="article">Article</option>
+            <option value="paper">Paper</option>
+            <option value="other">Other</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="lb-desc">Description (optional)</label>
+          <textarea class="textarea" id="lb-desc" name="description" maxlength="2000" placeholder="What is this and why read it?"></textarea>
+        </div>
+
+        <div class="lb-progress" data-progress hidden><span></span></div>
+        <p class="notice notice--error" data-form-error role="alert" hidden></p>
+
+        <div class="dialog__row">
+          <button class="btn btn--ghost" type="button" data-close>Cancel</button>
+          <button class="btn btn--primary" type="submit" data-submit>Upload</button>
+        </div>
+      </form>
+    </dialog>
+  </div>
+</DashboardLayout>
+
+<script>
+  import { libraryApi, libraryError, formatSize, MAX_FILE_BYTES, type LibraryItem, type MaterialKind } from "../../../../lib/api/library";
+
+  const root = document.querySelector<HTMLElement>("[data-lb]")!;
+  const groupId = root.dataset.groupId!;
+  const list = root.querySelector<HTMLElement>("[data-list]")!;
+  const stateBox = root.querySelector<HTMLElement>("[data-state]")!;
+  const pageError = root.querySelector<HTMLElement>("[data-page-error]")!;
+  const q = root.querySelector<HTMLInputElement>("#lb-q")!;
+  const kindSel = root.querySelector<HTMLSelectElement>("#lb-kind")!;
+  const sortSel = root.querySelector<HTMLSelectElement>("#lb-sort")!;
+
+  const dialog = root.querySelector<HTMLDialogElement>("[data-upload-dialog]")!;
+  const form = root.querySelector<HTMLFormElement>("[data-upload-form]")!;
+  const fileInput = form.querySelector<HTMLInputElement>("[data-file]")!;
+  const drop = form.querySelector<HTMLElement>("[data-drop]")!;
+  const dropTitle = form.querySelector<HTMLElement>("[data-drop-title]")!;
+  const dropHint = form.querySelector<HTMLElement>("[data-drop-hint]")!;
+  const titleInput = form.querySelector<HTMLInputElement>("#lb-title")!;
+  const progress = form.querySelector<HTMLElement>("[data-progress]")!;
+  const bar = progress.querySelector<HTMLElement>("span")!;
+  const formError = form.querySelector<HTMLElement>("[data-form-error]")!;
+  const submitBtn = form.querySelector<HTMLButtonElement>("[data-submit]")!;
+
+  function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text?: string) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+
+  const dateFmt = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
+  const initials = (t: string) => t.trim().split(/\s+/).slice(0, 2).map((w) => w.charAt(0).toUpperCase()).join("") || "PDF";
+  const tone = (id: string) => { let h = 0; for (const c of id) h = (h * 31 + c.charCodeAt(0)) >>> 0; return h % 5; };
+  const KIND_LABEL: Record<MaterialKind, string> = { book: "Book", article: "Article", paper: "Paper", other: "Other" };
+
+  function showState(kind: "loading" | "empty" | "error", title: string, text = "") {
+    stateBox.replaceChildren();
+    const box = el("div", `state${kind === "error" ? " state--error" : ""}${kind === "loading" ? " state--loading" : ""}`);
+    box.append(el("span", "state__glyph", kind === "error" ? "!" : "❦"), el("h3", "", title));
+    if (text) box.append(el("p", "", text));
+    stateBox.append(box);
+  }
+
+  /* ---------------- list ---------------- */
+
+  function card(m: LibraryItem) {
+    const art = el("article", "gcard");
+    const cover = el("div", `gcard__cover tone-${tone(m.id)}`);
+    cover.setAttribute("aria-hidden", "true");
+    cover.append(el("span", "gcard__mono", initials(m.title)));
+
+    const body = el("div", "gcard__body");
+    body.append(el("span", "gcard__kicker", `${KIND_LABEL[m.kind] ?? "PDF"} · PDF`));
+    const h = el("h3", "gcard__title");
+    const link = el("a", "", m.title);
+    link.setAttribute("href", `/groups/${groupId}/reading/${m.id}`);
+    h.append(link);
+    body.append(h);
+    if (m.author) body.append(el("p", "gcard__meta", `by ${m.author}`));
+    if (m.description) body.append(el("p", "gcard__desc", m.description));
+    body.append(el("p", "gcard__meta", `Added by ${m.isMine ? "you" : m.uploadedBy} · ${dateFmt.format(new Date(m.createdAt))} · ${formatSize(m.fileSize)}`));
+
+    const actions = el("div", "gcard__actions");
+    const read = el("a", "btn btn--primary btn--sm", "Read");
+    read.setAttribute("href", `/groups/${groupId}/reading/${m.id}`);
+    const dl = el("button", "btn btn--ghost btn--sm", "Download");
+    dl.type = "button";
+    dl.addEventListener("click", async () => {
+      dl.disabled = true;
+      try { await libraryApi.download(groupId, m.id, m.fileName); }
+      catch (err) { flashError(libraryError(err)); }
+      finally { dl.disabled = false; }
+    });
+    actions.append(read, dl);
+    if (m.canDelete) {
+      const del = el("button", "btn btn--ghost btn--sm", "Delete");
+      del.type = "button";
+      del.addEventListener("click", async () => {
+        if (!window.confirm(`Delete “${m.title}”? The file is removed for everyone in the group.`)) return;
+        del.disabled = true;
+        try { await libraryApi.remove(groupId, m.id); await load(); }
+        catch (err) { flashError(libraryError(err)); del.disabled = false; }
+      });
+      actions.append(del);
+    }
+    body.append(actions);
+    art.append(cover, body);
+    return art;
+  }
+
+  function flashError(text: string) { pageError.textContent = text; pageError.hidden = false; }
+
+  let seq = 0;
+  async function load() {
+    const mine = ++seq;
+    pageError.hidden = true;
+    if (!list.childElementCount) showState("loading", "Opening the library…");
+    try {
+      const { materials } = await libraryApi.list(groupId, { q: q.value.trim(), kind: kindSel.value, sort: sortSel.value });
+      if (mine !== seq) return; // a newer search is already running
+      list.replaceChildren(...materials.map(card));
+      stateBox.replaceChildren();
+      if (!materials.length) {
+        const searching = q.value.trim() || kindSel.value;
+        showState("empty", searching ? "Nothing matches that search" : "The library is empty",
+          searching ? "Try different words, or clear the filters." : "Upload the first PDF for this group with the button above.");
+      }
+    } catch (err) {
+      if (mine !== seq) return;
+      list.replaceChildren();
+      showState("error", "Couldn't open the library", libraryError(err));
+    }
+  }
+
+  let timer = 0;
+  q.addEventListener("input", () => { window.clearTimeout(timer); timer = window.setTimeout(load, 250); });
+  kindSel.addEventListener("change", load);
+  sortSel.addEventListener("change", load);
+  root.querySelector("[data-search]")!.addEventListener("submit", (e) => { e.preventDefault(); load(); });
+
+  /* ---------------- upload ---------------- */
+
+  function resetForm() {
+    form.reset();
+    dropTitle.textContent = "Choose a PDF";
+    dropHint.textContent = "or drop it here · up to 50 MB";
+    formError.hidden = true;
+    progress.hidden = true;
+    bar.style.transform = "scaleX(0)";
+    submitBtn.disabled = false;
+  }
+
+  function pick(file: File | undefined) {
+    formError.hidden = true;
+    if (!file) return;
+    if (file.type !== "application/pdf" && !file.name.toLowerCase().endsWith(".pdf")) {
+      formError.textContent = "That file is not a PDF."; formError.hidden = false; return;
+    }
+    if (file.size > MAX_FILE_BYTES) {
+      formError.textContent = "That file is larger than 50 MB."; formError.hidden = false; return;
+    }
+    const dt = new DataTransfer(); dt.items.add(file); fileInput.files = dt.files;
+    dropTitle.textContent = file.name;
+    dropHint.textContent = formatSize(file.size);
+    if (!titleInput.value.trim()) titleInput.value = file.name.replace(/\.pdf$/i, "");
+  }
+
+  fileInput.addEventListener("change", () => pick(fileInput.files?.[0]));
+  ["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("is-over"); }));
+  ["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("is-over"); }));
+  drop.addEventListener("drop", (e) => pick((e as DragEvent).dataTransfer?.files?.[0]));
+
+  root.querySelector("[data-open-upload]")!.addEventListener("click", () => { resetForm(); dialog.showModal(); });
+  form.querySelector("[data-close]")!.addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", (e) => { if (e.target === dialog && !submitBtn.disabled) dialog.close(); });
+  dialog.addEventListener("cancel", (e) => { if (submitBtn.disabled) e.preventDefault(); }); // no Esc mid-upload
+
+  form.addEventListener("submit", async (e) => {
+    e.preventDefault();
+    formError.hidden = true;
+    const file = fileInput.files?.[0];
+    if (!file) { formError.textContent = "Choose a PDF to upload."; formError.hidden = false; return; }
+    const d = new FormData(form);
+    submitBtn.disabled = true;
+    progress.hidden = false;
+    try {
+      await libraryApi.upload(groupId, {
+        file,
+        title: String(d.get("title") ?? "").trim(),
+        author: String(d.get("author") ?? "").trim(),
+        description: String(d.get("description") ?? "").trim(),
+        kind: (String(d.get("kind") ?? "book") as MaterialKind),
+      }, (f) => { bar.style.transform = `scaleX(${f.toFixed(3)})`; });
+      dialog.close();
+      await load();
+    } catch (err) {
+      formError.textContent = libraryError(err);
+      formError.hidden = false;
+      progress.hidden = true;
+      submitBtn.disabled = false;
+    }
+  });
+
+  load();
+</script>

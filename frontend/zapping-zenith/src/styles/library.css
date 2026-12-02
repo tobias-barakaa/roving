@@ -1,0 +1,39 @@
+/* PDF library + reader. Reuses the dashboard's book tokens and the .gcard / .state / .dialog pieces. */
+
+.lb-back { display: inline-block; margin-bottom: 0.6rem; font-family: var(--font-ui); font-size: 0.88rem; font-weight: 600; text-decoration: none; }
+.lb-back:hover { text-decoration: underline; }
+
+.page-head { border-bottom: 3px double var(--rule-accent); }
+.page-head p { font-style: italic; }
+
+.lb-toolbar { display: flex; flex-wrap: wrap; gap: 0.6rem; margin-bottom: 1.5rem; }
+.lb-toolbar .input { flex: 1 1 16rem; }
+.lb-toolbar .select { flex: 0 0 auto; width: auto; min-width: 9rem; }
+
+.lb-list.cards { grid-template-columns: repeat(auto-fill, minmax(23rem, 1fr)); }
+@media (max-width: 30rem) { .lb-list.cards { grid-template-columns: 1fr; } }
+.lb-list .gcard { box-shadow: 3px 3px 0 var(--surface-2), 4px 4px 0 var(--line); }
+.lb-list .gcard__mono { font-size: 1.6rem; }
+.lb-list .gcard__title a { color: inherit; text-decoration: none; }
+.lb-list .gcard__title a:hover { color: var(--accent); text-decoration: underline; }
+.lb-list .gcard__actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+
+/* upload dialog */
+.lb-drop { display: grid; gap: 0.2rem; padding: 1rem; text-align: center; border: 2px dashed var(--line-strong); border-radius: var(--radius); background: var(--surface-2); cursor: pointer; }
+.lb-drop:hover, .lb-drop.is-over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, var(--surface)); }
+.lb-drop strong { color: var(--heading); }
+.lb-drop span { font-size: 0.88rem; color: var(--text-2); }
+.lb-drop input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+.lb-progress { height: 0.45rem; border-radius: 999px; overflow: hidden; background: var(--surface-3); }
+.lb-progress > span { display: block; height: 100%; width: 100%; background: var(--secondary); transform: scaleX(0); transform-origin: left; transition: transform 120ms linear; }
+
+/* reader */
+.lb-reader-actions { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+.lb-meta { display: flex; flex-wrap: wrap; gap: 0.3rem 1.5rem; margin-bottom: 1rem; font-size: 0.9rem; color: var(--text-3); }
+.lb-frame {
+  display: block; width: 100%; height: calc(100vh - 15rem); min-height: 32rem;
+  background: var(--surface); border: 1px solid var(--line-strong); border-left: 6px solid var(--accent);
+  border-radius: 2px var(--radius) var(--radius) 2px;
+  box-shadow: 3px 3px 0 var(--surface-2), 4px 4px 0 var(--line);
+}
+.lb-fallback { margin-top: 0.8rem; font-size: 0.88rem; color: var(--text-3); }

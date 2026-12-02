@@ -1,0 +1,96 @@
+---
+// /groups/[id]/reading/[materialId] — read one PDF inside Rovingr.
+import DashboardLayout from "../../../../layouts/DashboardLayout.astro";
+import "../../../../styles/library.css";
+
+export const prerender = false;
+const { id, materialId } = Astro.params;
+---
+
+<DashboardLayout title="Reader">
+  <div data-reader data-group-id={id} data-material-id={materialId}>
+    <header class="page-head">
+      <div>
+        <a class="lb-back" href={`/groups/${id}/reading`}>← Back to library</a><br />
+        <span class="eyebrow" data-kind>Reading</span>
+        <h1 data-title>Opening…</h1>
+        <p data-author hidden></p>
+      </div>
+      <div class="lb-reader-actions" data-actions hidden>
+        <button class="btn btn--primary btn--sm" type="button" data-download>Download</button>
+        <a class="btn btn--ghost btn--sm" data-newtab target="_blank" rel="noopener">Open in new tab</a>
+      </div>
+    </header>
+
+    <div class="lb-meta" data-meta hidden></div>
+    <div data-state></div>
+    <p class="notice notice--error" data-error role="alert" hidden></p>
+
+    <iframe class="lb-frame" data-frame title="PDF reader" hidden></iframe>
+    <p class="lb-fallback" data-fallback hidden>If the PDF doesn't appear (some phones can't show PDFs inside a page), use “Open in new tab” or Download.</p>
+  </div>
+</DashboardLayout>
+
+<script>
+  import { libraryApi, libraryError, formatSize } from "../../../../lib/api/library";
+
+  const root = document.querySelector<HTMLElement>("[data-reader]")!;
+  const groupId = root.dataset.groupId!;
+  const materialId = root.dataset.materialId!;
+  const $ = <T extends HTMLElement>(s: string) => root.querySelector<T>(s)!;
+
+  const stateBox = $("[data-state]");
+  const errorBox = $("[data-error]");
+  const frame = $<HTMLIFrameElement>("[data-frame]");
+  const dlBtn = $<HTMLButtonElement>("[data-download]");
+
+  function problem(title: string, text: string) {
+    stateBox.replaceChildren();
+    const box = document.createElement("div");
+    box.className = "state state--error";
+    const g = document.createElement("span"); g.className = "state__glyph"; g.textContent = "!";
+    const h = document.createElement("h3"); h.textContent = title;
+    const p = document.createElement("p"); p.textContent = text;
+    box.append(g, h, p);
+    stateBox.append(box);
+    $("[data-title]").textContent = "Can't open this PDF";
+  }
+
+  async function init() {
+    try {
+      const m = await libraryApi.get(groupId, materialId);
+      document.title = `${m.title} — Rovingr`;
+      $("[data-title]").textContent = m.title;
+      const kind = { book: "Book", article: "Article", paper: "Paper", other: "Other" }[m.kind] ?? "Reading";
+      $("[data-kind]").textContent = kind;
+      const author = $("[data-author]");
+      if (m.author) { author.textContent = `by ${m.author}`; author.hidden = false; }
+
+      const meta = $("[data-meta]");
+      const when = new Intl.DateTimeFormat(undefined, { dateStyle: "long" }).format(new Date(m.createdAt));
+      for (const t of [`Added by ${m.isMine ? "you" : m.uploadedBy}`, when, formatSize(m.fileSize)]) {
+        const s = document.createElement("span"); s.textContent = t; meta.append(s);
+      }
+      if (m.description) { const s = document.createElement("span"); s.textContent = m.description; meta.append(s); }
+      meta.hidden = false;
+
+      const newTab = $<HTMLAnchorElement>("[data-newtab]");
+      newTab.href = m.url;
+      $("[data-actions]").hidden = false;
+      dlBtn.addEventListener("click", async () => {
+        dlBtn.disabled = true; errorBox.hidden = true;
+        try { await libraryApi.download(groupId, m.id, m.fileName); }
+        catch (err) { errorBox.textContent = libraryError(err); errorBox.hidden = false; }
+        finally { dlBtn.disabled = false; }
+      });
+
+      frame.src = `${m.url}#view=FitH`;
+      frame.hidden = false;
+      $("[data-fallback]").hidden = false;
+    } catch (err) {
+      problem("We couldn't open this PDF", libraryError(err));
+    }
+  }
+
+  init();
+</script>

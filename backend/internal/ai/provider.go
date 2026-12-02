@@ -6,10 +6,11 @@ import (
 )
 
 var (
-	ErrProviderUnauthorized = errors.New("provider rejected the API key")
-	ErrProviderUnavailable  = errors.New("AI provider is temporarily unavailable")
-	ErrModelUnavailable     = errors.New("requested AI model is unavailable")
-	ErrProviderResponse     = errors.New("invalid response from AI provider")
+	ErrProviderUnauthorized    = errors.New("provider rejected the API key")
+	ErrProviderUnavailable     = errors.New("AI provider is temporarily unavailable")
+	ErrProviderPaymentRequired = errors.New("AI provider requires payment or available credits")
+	ErrModelUnavailable        = errors.New("requested AI model is unavailable")
+	ErrProviderResponse        = errors.New("invalid response from AI provider")
 )
 
 type AIModel struct {

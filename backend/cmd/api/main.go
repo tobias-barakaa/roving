@@ -22,6 +22,7 @@ import (
 	"roving/backend/internal/focus"
 	"roving/backend/internal/groups"
 	"roving/backend/internal/httpx"
+	"roving/backend/internal/library"
 	"roving/backend/internal/mailer"
 	"roving/backend/internal/notes"
 	"roving/backend/internal/notifications"
@@ -102,6 +103,24 @@ func main() {
 	notesRepo := notes.NewRepository(db)
 	notesSvc := notes.NewService(notesRepo, db)
 	notesHandler := notes.NewHandler(notesSvc, requireAuth)
+
+	// PDF library: files live in Backblaze B2. Without the B2_* settings the endpoints answer 503.
+	var libraryStore library.Storage
+	if cfg.B2.Configured() {
+		b2, err := library.NewB2Storage(library.B2Config{
+			Endpoint: cfg.B2.Endpoint, Region: cfg.B2.Region, KeyID: cfg.B2.KeyID,
+			AppKey: cfg.B2.AppKey, Bucket: cfg.B2.Bucket, PublicBaseURL: cfg.B2.PublicBaseURL,
+		})
+		if err != nil {
+			log.Fatalf("Backblaze B2 storage initialization failed: %v", err)
+		}
+		libraryStore = b2
+	} else {
+		log.Println("B2_* settings not complete; PDF uploads are disabled")
+	}
+	libraryRepo := library.NewRepository(db)
+	librarySvc := library.NewService(libraryRepo, db, libraryStore)
+	libraryHandler := library.NewHandler(librarySvc, requireAuth)
 
 	// Realtime (stage 1: connection foundation only). Chat and WebRTC are being
 	// rebuilt on top of this hub in later stages. The session is re-checked every
@@ -212,6 +231,7 @@ func main() {
 	notificationsHandler.Routes(api)
 	readingHandler.Routes(api)
 	notesHandler.Routes(api)
+	libraryHandler.Routes(api)
 	aiHandler.Routes(api)
 	realtime.Routes(api, rtHub, requireAuth, auth.UserID, auth.CookieName, cfg.FrontendOrigin)
 	chessHandler.Routes(api)
@@ -230,7 +250,7 @@ func main() {
 		Addr:              addr,
 		Handler:           router,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       10 * time.Second,
+		ReadTimeout:       120 * time.Second, // PDF uploads up to 50 MB
 		WriteTimeout:      120 * time.Second, // AI answers can take a while; does not apply to upgraded WebSockets
 		IdleTimeout:       60 * time.Second,
 	}

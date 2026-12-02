@@ -328,6 +328,11 @@ func (h *Handler) writeErr(c *gin.Context, err error) {
 			"error": "AI service is not configured",
 		})
 
+	case errors.Is(err, ErrProviderPaymentRequired):
+		c.JSON(http.StatusPaymentRequired, gin.H{
+			"error": "your AI provider requires payment or available inference credits",
+		})
+
 	default:
 		// Do not log request bodies, API keys, or decrypted credentials.
 		c.JSON(http.StatusInternalServerError, gin.H{

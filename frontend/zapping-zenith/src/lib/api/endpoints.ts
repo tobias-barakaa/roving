@@ -36,7 +36,6 @@
 //     shared: (gid: string) => `/groups/${encodeURIComponent(gid)}/notes`, // GET -> {"notes":[...]}
 //   },
 // } as const;
-
 export const endpoints = {
   auth: {
     me: "/auth/me", // CONFIRMED
@@ -86,7 +85,14 @@ export const endpoints = {
     chat: "/ai/chat",
   },
 
-
+  // PDF library (internal/library/handler.go)
+  library: {
+    list: (gid: string) => `/groups/${encodeURIComponent(gid)}/library`, // GET ?q=&kind=&sort=&limit=&offset= -> {"materials":[...]}   POST multipart (file,title,author,description,kind) -> 201
+    one: (gid: string, id: string) =>
+      `/groups/${encodeURIComponent(gid)}/library/${encodeURIComponent(id)}`, // GET -> material   PATCH -> 204   DELETE -> 204
+    download: (gid: string, id: string) =>
+      `/groups/${encodeURIComponent(gid)}/library/${encodeURIComponent(id)}/download`, // GET -> the PDF as an attachment
+  },
 
   // CONFIRMED against internal/notes/handler.go
   notes: {
@@ -104,7 +110,6 @@ export const endpoints = {
       `/groups/${encodeURIComponent(gid)}/chess/games/${encodeURIComponent(id)}/${a}`, // POST join|cancel|move|timeout|resign|draw/offer|draw/accept|draw/decline
   },
 } as const;
-
 
 
 

@@ -210,6 +210,10 @@ func (p *openAICompatibleProvider) doJSON(
 		switch response.StatusCode {
 		case http.StatusUnauthorized, http.StatusForbidden:
 			return ErrProviderUnauthorized
+
+		case http.StatusPaymentRequired:
+			return ErrProviderPaymentRequired
+
 		case http.StatusTooManyRequests:
 			return ErrProviderUnavailable
 		}
