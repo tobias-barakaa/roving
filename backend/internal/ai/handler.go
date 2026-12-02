@@ -1,9 +1,12 @@
 package ai
 
 import (
+	"context"
 	"errors"
+	"log"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 
@@ -257,8 +260,11 @@ func (h *Handler) chat(c *gin.Context) {
 		return
 	}
 
+	ctx, cancel := context.WithTimeout(c.Request.Context(), 90*time.Second)
+	defer cancel()
+
 	result, err := h.svc.Chat(
-		c.Request.Context(),
+		ctx,
 		auth.UserID(c),
 		req.Message,
 	)
@@ -271,6 +277,10 @@ func (h *Handler) chat(c *gin.Context) {
 }
 
 func (h *Handler) writeErr(c *gin.Context, err error) {
+	// Server-side log so the real cause is visible (never logs keys or bodies we send).
+	if !errors.Is(err, ErrNotFound) && !errors.Is(err, ErrInvalid) {
+		log.Printf("ai: %s %s: %v", c.Request.Method, c.FullPath(), err)
+	}
 	switch {
 	case errors.Is(err, ErrNotFound):
 		c.JSON(http.StatusNotFound, gin.H{
@@ -295,6 +305,11 @@ func (h *Handler) writeErr(c *gin.Context, err error) {
 	case errors.Is(err, ErrModelUnavailable):
 		c.JSON(http.StatusUnprocessableEntity, gin.H{
 			"error": "the selected AI model is unavailable",
+		})
+
+	case errors.Is(err, context.DeadlineExceeded):
+		c.JSON(http.StatusGatewayTimeout, gin.H{
+			"error": "the AI provider took too long to answer",
 		})
 
 	case errors.Is(err, ErrProviderUnavailable):

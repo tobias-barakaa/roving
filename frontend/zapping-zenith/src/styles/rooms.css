@@ -374,3 +374,43 @@ input.rm-chat__input:focus,
   .rm-meter > span,
   .rm-program__progress > span { transition: none; }
 }
+/* ==================== polish: Ask AI, chat, panel (e-book look) ==================== */
+/* Ask AI: same shape as chat. Answers scroll, the box stays at the bottom. */
+.rm-pane[data-rm-pane="ai"] { display: flex; flex-direction: column; gap: 0.6rem; overflow: hidden; }
+.rm-pane[data-rm-pane="ai"][hidden] { display: none; }
+.rm-pane[data-rm-pane="ai"] > * { flex: none; }
+.rm-pane[data-rm-pane="ai"] .rm-ai__log { flex: 1 1 0; min-height: 0; max-height: none; overflow-y: auto; padding-right: 0.2rem; }
+.rm-ai__log:empty::before { content: "Ask the study assistant anything about what you're reading."; font-size: 0.9rem; font-style: italic; color: var(--text-3); }
+
+.rm-ai__message { max-width: 94%; padding: 0.55rem 0.8rem; border: 1px solid var(--line); border-left: 3px solid var(--secondary); border-radius: 2px var(--radius) var(--radius) 2px; background: var(--surface-2); }
+.rm-ai__message--user { justify-self: end; border-left: 1px solid var(--line); border-right: 3px solid var(--accent); border-radius: var(--radius) 2px 2px var(--radius); background: color-mix(in srgb, var(--accent) 10%, var(--surface)); }
+.rm-ai__message--error { border-left-color: var(--danger); color: var(--danger); background: color-mix(in srgb, var(--danger) 8%, var(--surface)); }
+.rm-ai__message-label { display: block; font: 700 0.68rem/1.4 var(--font-ui); letter-spacing: 0.12em; text-transform: uppercase; color: var(--text-3); }
+.rm-ai__message--error .rm-ai__message-label { color: var(--danger); }
+.rm-ai__message-content { margin-top: 0.15rem; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; color: var(--text); }
+.rm-ai__message--error .rm-ai__message-content { color: var(--danger); }
+.rm-ai__loading { font-style: italic; font-size: 0.9rem; color: var(--text-3); animation: rm-pulse 1.4s ease-in-out infinite; }
+
+/* The AI box must not inherit the ruled notes paper. */
+.rm-ai__form { display: flex; align-items: flex-end; gap: 0.45rem; padding-top: 0.6rem; border-top: 1px solid var(--line); }
+.rm-ai__form textarea {
+  flex: 1; width: auto; min-width: 0; min-height: 2.6rem; height: 3.4rem; max-height: 8rem; resize: none; padding: 0.55rem 0.8rem;
+  font: inherit; line-height: 1.4; background: var(--surface); background-image: none;
+}
+.rm-ai__form textarea:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent); }
+.rm-ai__form .btn { align-self: flex-end; }
+
+/* quieter, more book-like panels */
+.rm-side { border-radius: 2px var(--radius) var(--radius) 2px; box-shadow: 3px 3px 0 var(--surface-2), 4px 4px 0 var(--line); }
+.rm-side__head { background: var(--surface-2); }
+.rm-tab { font-size: 1.02rem; }
+.rm-chat__msg { border-left: 3px solid var(--rule-accent); border-radius: 2px var(--radius) var(--radius) 2px; }
+.rm-chat__msg--me { border-left: 1px solid transparent; border-right: 3px solid var(--accent); border-radius: var(--radius) 2px 2px var(--radius); }
+.rm-chat__meta { font-family: var(--font-ui); }
+.rm-note { font-style: italic; }
+.rm-note a { font-style: normal; font-weight: 600; }
+.rm-session, .rm-program { box-shadow: 3px 3px 0 var(--surface-2), 4px 4px 0 var(--line); border-radius: 2px var(--radius) var(--radius) 2px; }
+.rm-session { border-left: 5px solid var(--accent); }
+.rm-program { border-left-width: 5px; }
+.rm-head { border-bottom: 3px double var(--rule-accent); }
+.rm-head h1 { color: var(--heading); }

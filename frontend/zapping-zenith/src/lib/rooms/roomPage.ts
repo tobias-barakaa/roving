@@ -13,7 +13,7 @@
  */
 
 import { roomsApi, type Room } from "../api/room";
-import { describeError } from "../api/client";
+import { ApiError, describeError } from "../api/client";
 import { requireUser, displayNameOf } from "../auth/session";
 import { getGroup } from "../groups/context";
 import { LocalMedia, type DeviceList, type KindState, type LocalMediaState, type MediaFailure } from "../media/localMedia";
@@ -447,6 +447,14 @@ export function initRoomPage() {
     const aiForm = root.querySelector<HTMLFormElement>("[data-rm-ai-form]");
     const aiPane = root.querySelector<HTMLElement>('[data-rm-pane="ai"]');
     
+    // Show the server's own words for AI problems (key rejected, model unavailable, timeout...).
+    const aiErrorText = (err: unknown) =>
+      err instanceof ApiError && err.status > 0 && err.status !== 401
+        ? err.message
+        : err instanceof ApiError && err.status === 0
+          ? "Couldn't reach the server. The request may have timed out; try again."
+          : describeError(err);
+
     if (aiForm && aiPane) {
       const aiInput = aiForm.querySelector<HTMLTextAreaElement>("textarea");
       const aiButton = aiForm.querySelector<HTMLButtonElement>(
@@ -557,12 +565,17 @@ export function initRoomPage() {
           aiReady = false;
     
           setAINotice(
-            `Couldn't load your AI settings: ${describeError(err)}`,
+            `Couldn't load your AI settings: ${aiErrorText(err)}`,
             true,
           );
         }
       }
     
+      // Enter sends; Shift+Enter makes a new line.
+      aiInput?.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" && !e.shiftKey && !e.isComposing) { e.preventDefault(); aiForm.requestSubmit(); }
+      });
+
       aiForm.addEventListener("submit", async (event) => {
         event.preventDefault();
     
@@ -601,9 +614,10 @@ export function initRoomPage() {
         } catch (err) {
           loadingMessage.remove();
     
-          setAINotice(
-            `Couldn't get an AI response: ${describeError(err)}`,
-          );
+          const bad = el("div", "rm-ai__message rm-ai__message--error");
+          bad.append(el("strong", "rm-ai__message-label", "Couldn't get an answer"), el("p", "rm-ai__message-content", aiErrorText(err)));
+          aiLog.append(bad);
+          aiLog.scrollTop = aiLog.scrollHeight;
         } finally {
           setAILoading(false);
           aiInput.focus();
